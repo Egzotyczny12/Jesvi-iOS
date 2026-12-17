@@ -65,10 +65,9 @@ empty maintainer arrays until owners volunteer.
   commit for builds; upstream source updates remain reviewed lock changes.
 - **Private TWRP release:** manual dispatch, default branch only, gated by
   `ENABLE_PRIVATE_IMAGE_BUILDS=true`. `runner=hosted` uses GitHub's `macos-15`
-  compute for established targets; x1s is temporarily pinned to `macos-15-intel`
-  while `macos-latest` arm64 capacity is constrained. `runner=macos-26` selects
-  GitHub’s macOS 26 image, and `runner=self-hosted` uses the provisioned
-  `exynos990-private` worker.
+  Apple Silicon compute for established targets and `macos-latest` for x1s;
+  `runner=macos-26` selects GitHub’s macOS 26 image, and `runner=self-hosted`
+  uses the provisioned `exynos990-private` worker.
   Both call **the same `./build.sh release` and `release.conf` as local builds**.
   Only tool/input setup and retention differ. Each attempt uses a fresh output
   directory, verifies ZIP checksums, and uploads an artifact for seven days.
