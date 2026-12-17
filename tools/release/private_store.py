@@ -22,7 +22,7 @@ def stage(snapshot):
     if snapshot == ROOT or ROOT in snapshot.parents or snapshot in ROOT.parents:
         raise ValueError('snapshot must be outside the checkout')
     lock = json.loads((snapshot / 'inputs/private-inputs.lock.json').read_text())
-    allowed = {'inputs/x1slte', 'inputs/tools', 'inputs/toolchain.json',
+    allowed = {'inputs/x1slte', 'inputs/x1s/boot-dtb.img', 'inputs/tools', 'inputs/toolchain.json',
                'sysimage/rootfs', 'sysimage/cryptex', 'sysimage/cryptex-app',
                'sysimage/20F66__iPhone10,3_6', 'sysimage/system.manifest',
                'sysimage/var.skel', 'sysimage/DeviceTree.d22ap.im4p', 'sysimage/extraction.json', 'userland/hfs-kit.bin', 'jb'}

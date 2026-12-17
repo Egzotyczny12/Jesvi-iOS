@@ -122,6 +122,34 @@ The legacy userland build can use prebuilts and optional components: do not call
 this a qualified all-source release until every required binary and firmware input
 has a manifest/provenance entry and a clean build has been demonstrated.
 
+## SM-G981B / x1s development build
+
+The 5G S20 is a separate 12 GB board profile; it does not reuse x1slte's LTE Mu
+image or early-memory placement. The production UEFI is generated from the pinned
+Mu-Silicium revision with the stock G981B DTBH and the probe-free x1s memory
+overlay. The build records its commit, DTBH/patch/image hashes and the CP/staging
+policy in `out/x1s/Mu-x1s.img.build.json`.
+
+Required x1s-specific private input:
+
+| Local path | Contents/provenance |
+|---|---|
+| `inputs/x1s/boot-dtb.img` | Complete Samsung DTBH extracted from the matching SM-G981B stock `boot` image |
+
+The pinned Mu source is fetched by `tools/x1s/build-uefi.sh`; AP, PIT, `super`,
+raw `boot_x1s.img`, and `dtbo_x1s.img` are not consumed by that workflow. For a
+full private image and writable TWRP ZIP, the common iOS extraction, AVB tools/test
+key, toolchain and private-input lock in the table above are still required, as
+are the build's macOS/Xcode environment and board firmware used by selected
+components. The production UEFI alone is not an iOS image or a flashable ZIP.
+
+On a provisioned Mac, the image adapter is selected through the ordinary release
+entry point; it builds the x1s kernel, root/system images, production Mu payload,
+candidate and TWRP ZIP. GitHub Actions exposes the same path as a separate
+`x1s5g` dispatch on `macos-latest` and uploads the package artifact. The x1s ZIP
+is first-install only and destructive; XNU boot and the on-device installer still
+need qualification.
+
 The newer calls recipe can extract a missing `callservicesd` into rootfs. Prepare
 that extraction and the matching call-provider/tweak inputs **before** creating the
 private input lock. If a build changes locked inputs, the final verification fails

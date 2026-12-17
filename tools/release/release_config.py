@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tarfile
-from manage import ROOT, profile, IMAGE_TARGETS, Y2S_FAMILY
+from manage import ROOT, profile, IMAGE_TARGETS, Y2S_FAMILY, FIRST_INSTALL_FAMILY
 
 KEYS = {'NAME': 'Jesvi-iOS', 'VERSION': '0.0.0', 'TARGETS': 'x1slte', 'OUTPUTS': 'twrp restore',
         'MODE': 'fresh', 'IOS_DATA_GB': 'all', 'WRITES': 'false', 'BUNDLE': '', 'OUT': 'dist/release', 'MODS_DISABLE': ''}
@@ -70,7 +70,7 @@ def check(conf):
 
 
 def package_name(target):
-    """The board name used in ZIP names: one package per board (x1s = S20 LTE + 5G), like ExtremeROM."""
+    """ZIP name for one exact target profile, as configured by TARGET_PACKAGE_NAME."""
     from targets import load
     name = load(target).get('TARGET_PACKAGE_NAME') or target
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,31}', name):
@@ -95,9 +95,9 @@ def plan(conf):
     for target in conf['TARGETS']:
         d = profile(target)
         if d['status'] == 'unmaintained':
-            skipped.append((target, 'no measured device profile yet (docs/release/porting.md)'))
+            skipped.append((target, 'profile is not build-qualified yet (docs/release/porting.md)'))
             continue
-        if target in Y2S_FAMILY and conf['MODE'] != 'fresh' and set(conf['OUTPUTS']) & {'twrp', 'preflight'}:
+        if target in FIRST_INSTALL_FAMILY and conf['MODE'] != 'fresh' and set(conf['OUTPUTS']) & {'twrp', 'preflight'}:
             raise ValueError(f'{target} TWRP requires MODE=fresh; use the loader for updates')
         n = names(conf, package_name(target))
         for out in dict.fromkeys(conf['OUTPUTS']):
@@ -129,8 +129,8 @@ def build(conf, dry_run=False):
         if out == 'tar':
             write_tar(b, path)
         else:
-            # y2s's TWRP ZIP is first-install only; loader flashes carry updates.
-            mode = 'fresh' if target in Y2S_FAMILY else conf['MODE']
+            # x1s/y2s TWRP ZIPs are first-install only; loader flashes carry updates.
+            mode = 'fresh' if target in FIRST_INSTALL_FAMILY else conf['MODE']
             package(b, path, mode, conf['WRITES'] and out == 'twrp')
     print(f'Release files in {conf["OUT"].relative_to(ROOT)}; hardware qualification pending')
     return 0

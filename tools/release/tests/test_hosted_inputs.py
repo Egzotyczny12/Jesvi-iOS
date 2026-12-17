@@ -52,6 +52,27 @@ class HostedInputsTests(unittest.TestCase):
         self.assertFalse((self.dest / 'sysimage').exists())
         self.assertFalse((self.dest / 'inputs/private-inputs.lock.json').exists())
 
+    def test_x1s_handoff_requires_only_its_dtbh_and_common_tools(self):
+        source = self.base / 'x1s-source'
+        (source / 'inputs/x1s').mkdir(parents=True)
+        (source / 'inputs/x1s/boot-dtb.img').write_bytes(b'G981B DTBH fixture')
+        (source / 'inputs/tools').mkdir(parents=True)
+        (source / 'inputs/tools/avbtool.py').write_bytes(b'avb fixture')
+        (source / 'inputs/toolchain.json').parent.mkdir(parents=True, exist_ok=True)
+        (source / 'inputs/toolchain.json').write_text('{}')
+        (source / 'userland').mkdir()
+        (source / 'userland/hfs-kit.bin').write_bytes(b'HFS fixture')
+        records = {name: fingerprint({name: source / name}, {}) for name in hosted.X1S_REQUIRED}
+        (source / 'inputs/private-inputs.lock.json').write_text(json.dumps({'inputs': records}))
+        archive = self.base / 'x1s-inputs.tar.gz'
+        hosted.pack(source, archive, 'x1s')
+        destination = self.base / 'x1s-dest'
+        destination.mkdir()
+        hosted.unpack(archive, destination, digest(archive), 'x1s')
+        self.assertEqual((destination / 'inputs/x1s/boot-dtb.img').read_bytes(), b'G981B DTBH fixture')
+        self.assertFalse((destination / 'inputs/x1s/super_x1s.img').exists())
+        self.assertFalse((destination / 'fw-wifi').exists())
+
     def test_modified_reviewed_inputs_refused(self):
         (self.source / 'fw-fingerprint/fixture').write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError, 'hash mismatch'):

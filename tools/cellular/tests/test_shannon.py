@@ -147,8 +147,8 @@ class MemoryTests(unittest.TestCase):
         self.assertTrue(memory.overlaps(('a', 0x1000, 0x1001), ('b', 0x2000, 1)))
 
     def test_uefi_cp_reservations_and_no_dram_overlap(self):
-        source = (TOOLS.parents[1] / 'uefi-y2s/Platforms/Samsung/x1sltePkg/Library/'
-                  'MemoryMapLib/MemoryMapLib.c').read_text()
+        source = (TOOLS.parents[1] / 'devices/exynos990/y2s/legacy/uefi-y2s/Platforms/Samsung/'
+                  'x1sltePkg/Library/MemoryMapLib/MemoryMapLib.c').read_text()
         records = re.findall(r'\{"([^"]+)",\s*(0x[0-9A-Fa-f]+),\s*(0x[0-9A-Fa-f]+),([^}]+)\}', source)
         by_name = {name: (int(base, 16), int(size, 16), attributes)
                    for name, base, size, attributes in records}
@@ -200,6 +200,12 @@ class MemoryTests(unittest.TestCase):
                               '== XNULOADER run (menu) ==\ncellular memory: reserved 3/3\n')
         self.assertIn('loader DOWNLOAD', report['unknown'])
         self.assertIn('display pool', report['unknown'])
+
+    def test_x1s_audit_uses_the_measured_one_mib_cp_msi_reservation(self):
+        report = memory.audit(TOOLS.parents[1], '', 'x1s')
+        regions = {item['name']: int(item['size'], 16) for item in report['cp_regions']}
+        self.assertEqual(regions['cp_msi_rmem'], 0x100000)
+        self.assertNotIn('x1s loader CP MSI reservation size', report['unknown'])
 
 
 if __name__ == '__main__':

@@ -58,6 +58,13 @@ type Bundle struct {
 
 var imageParts = map[string]string{"boot.img": "boot", "recovery.img": "recovery", "system.apfs": "super"}
 
+// The installer may write only these existing data/runtime partitions. The
+// optional up_param destination is limited to the power-on splash; all other
+// Samsung firmware, identity, modem and security partitions are rejected.
+var installerPartitions = map[string]bool{
+	"boot": true, "recovery": true, "super": true, "userdata": true, "up_param": true,
+}
+
 // Measured x1slte geometry; replaced by the device profile bound into each ZIP.
 // capacityFits: boot, recovery and super must have exactly the measured size. userdata may be
 // larger (256/512 GB storage models): iOS's data volume (dataBytes) sits at its start and the
@@ -72,8 +79,9 @@ func capacityFits(name string, actual uint64, measured int64) bool {
 var capacities = map[string]int64{"boot": 61865984, "recovery": 69009408, "super": 9437184000, "userdata": 116253523968}
 var systemMax int64 = 4 << 30
 
-// y2s uses the measured stock system window; x1slte keeps its 4 GiB cap.
+// x1s and y2s use their measured stock system windows; x1slte keeps its 4 GiB cap.
 const y2sSystemMax int64 = 0x174200000
+const x1sSystemMax int64 = 0x174200000
 
 var deviceName = regexp.MustCompile(`^[a-z0-9]{2,16}$`)
 
@@ -88,10 +96,10 @@ func checkConfig(c Config) error {
 		if c.Mode != "choose" && c.Mode != "fresh" && c.Mode != "update" {
 			return errors.New("unsupported install mode")
 		}
-		// y2s's TWRP ZIP is first-install only. Updates are flashed from the
-		// loader's Log access menu; accepting a y2s "update" here would let a
-		// stale TWRP ZIP overwrite a booted iOS installation.
-		if y2sFamily(c.Device) && c.Mode != "fresh" {
+		// x1s/y2s TWRP ZIPs are first-install only. Updates are flashed from
+		// the loader's Log access menu; accepting an update here could overwrite
+		// a running iOS installation with a stale recovery ZIP.
+		if firstInstallOnly(c.Device) && c.Mode != "fresh" {
 			return errors.New(c.Device + " supports first install only; use the loader for updates")
 		}
 		if len(c.Files) != 3 || c.KitBytes <= 0 {
@@ -103,6 +111,11 @@ func checkConfig(c Config) error {
 		}
 	default:
 		return errors.New("unknown package action")
+	}
+	for name := range c.Partitions {
+		if !installerPartitions[name] {
+			return errors.New("protected/unknown partition destination")
+		}
 	}
 	// the four fixed destinations, and optionally up_param (Samsung's splash pictures: splash.go)
 	up, hasUp := c.Partitions["up_param"]
@@ -136,6 +149,8 @@ func checkConfig(c Config) error {
 	maxSystem := int64(4 << 30)
 	if y2sFamily(c.Device) {
 		maxSystem = y2sSystemMax
+	} else if c.Device == "x1s" {
+		maxSystem = x1sSystemMax
 	}
 	if c.SystemMaxBytes < 64<<20 || c.SystemMaxBytes > maxSystem || c.SystemMaxBytes > sup {
 		return errors.New("invalid system window")
@@ -494,6 +509,7 @@ func hasModel(list []string, value string) bool {
 	return false
 }
 
-// y2sFamily: boards on the S20+ image path (y2s, and z3s, the S20 Ultra): same super layout,
-// first-install-only TWRP ZIP, updates through the loader.
+// y2sFamily: boards on the S20+ image path (y2s, and z3s, the S20 Ultra).
 func y2sFamily(device string) bool { return device == "y2s" || device == "z3s" }
+
+func firstInstallOnly(device string) bool { return y2sFamily(device) || device == "x1s" }

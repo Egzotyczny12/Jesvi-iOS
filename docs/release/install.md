@@ -117,10 +117,11 @@ An [experimental TWRP ZIP](twrp.md) is now implemented, including a preflight-on
 mode and an explicitly enabled writer. It still needs controlled hardware
 qualification; the guide below describes the transaction and the older tar archive.
 
-The current measured target is **SM-G980F, Exynos 990, 8 GB / 128 GB**, bootloader
-`G980FXXSNHYB7`. The development profile is `x1slte`; recovery may identify its
-family as `x1s`. Read [device evidence](device-evidence.md). This is not a general
-S20/S20+/Ultra/Note20 installer and does not provide dual boot.
+The measured development targets include **SM-G980F** (`x1slte`) and **SM-G981B**
+(`x1s`, 12 GB / 128 GB, bootloader `G981BXXSNHYB1`). The x1s owner-run UEFI
+memory test passed, while XNU boot and the destructive TWRP install remain
+unqualified. Read [x1s device evidence](device-evidence-x1s.md) and its
+first-install warning before using its package. Neither target provides dual boot.
 
 ## What you can run now
 

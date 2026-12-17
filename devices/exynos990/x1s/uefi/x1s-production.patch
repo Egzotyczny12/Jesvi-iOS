@@ -1,0 +1,56 @@
+diff --git a/Platforms/Samsung/x1sPkg/Library/MemoryMapLib/MemoryMapLib.c b/Platforms/Samsung/x1sPkg/Library/MemoryMapLib/MemoryMapLib.c
+index 91dc6d2..8ed5d2f 100644
+--- a/Platforms/Samsung/x1sPkg/Library/MemoryMapLib/MemoryMapLib.c
++++ b/Platforms/Samsung/x1sPkg/Library/MemoryMapLib/MemoryMapLib.c
+@@ -7,11 +7,15 @@ gMemoryDescriptor[] = {
+ 
+   // DDR Regions
+   {"EL2 Code",           0x83C80000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK},
+   {"EL2 Code",           0xC1400000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK},
+   {"S2MPU Table",        0xC1800000, 0x00300000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK},
++  {"CP Packet Memory",   0xD0000000, 0x04000000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED},
++  {"XNU Download",       0xE2000000, 0x01000000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+   {"UEFI FD",            0xE8000000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+   {"DXE Heap",           0xE8200000, 0x03C00000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK},
+   {"UEFI Stack",         0xEBE00000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+   {"Display Reserved",   0xF1000000, 0x01194000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_THROUGH},
+   {"RAM Partition",      0xF2194000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK}, // TEMP: Needed for MMU to Pass.
++  {"CP IPC",             0xF0000000, 0x00800000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED},
++  {"CP MSI",             0xF6200000, 0x00100000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED},
+   {"EL2 Early Memory",   0xAFE800000,0x01800000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK},
+ 
+   // iRAM Regions
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c
+index 077ebd9..de3fa12 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c
++++ b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c
+@@ -22,6 +22,7 @@
+ #include <Configuration/BootDevices.h>
+ 
+ #include "BootManager.h"
++#include "X1SLoader.h"
+ 
+ //
+ // Global Variables
+@@ -207,6 +208,9 @@ PlatformBootManagerUnableToBoot ()
+   // Execute Secondary Unable To Boot
+   DeviceBootManagerUnableToBoot ();
+ 
++  // Start the payload loader after the normal boot options are exhausted.
++  X1SLoaderMain ();
++
+   // Display No Boot OS Logo
+   Status = DisplayBootGraphic (BG_NO_BOOT_OS);
+   if (EFI_ERROR (Status)) {
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf
+index 69d5da2..9788380 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf
++++ b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf
+@@ -14,6 +14,7 @@
+ 
+ [Sources]
+   BootManager.c
++  X1SLoader.c
+   KeyCallback.c
+ 
+ [Packages]

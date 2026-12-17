@@ -1,16 +1,20 @@
 name: Build Jesvi iOS (TWRP)
 run-name: >-
   Jesvi iOS ${{ inputs.release_tag || inputs.version || 'release.conf' }} ·
-  ${{ inputs.s20 && 'S20 ' || '' }}${{ inputs.s20plus && 'S20+ ' || '' }}${{ inputs.s20ultra && 'S20 Ultra ' || '' }}
+  ${{ inputs.s20 && 'S20 LTE ' || '' }}${{ inputs.x1s5g && 'S20 5G ' || '' }}${{ inputs.s20plus && 'S20+ ' || '' }}${{ inputs.s20ultra && 'S20 Ultra ' || '' }}
   · writes ${{ inputs.writes }}
 # Same build.sh release as local builds; public image output requires explicit opt-in.
 on:
   workflow_dispatch:
     inputs:
       s20:
-        description: Galaxy S20 (x1s ZIP, G980F + G981B)
+        description: Galaxy S20 LTE (SM-G980F, x1slte)
         type: boolean
         default: true
+      x1s5g:
+        description: Galaxy S20 5G (SM-G981B, x1s development build; wipes userdata)
+        type: boolean
+        default: false
       s20plus:
         description: Galaxy S20+ (y2s ZIP, G986B + G985F)
         type: boolean
@@ -20,7 +24,7 @@ on:
         type: boolean
         default: false
       runner:
-        description: GitHub macOS 15 (hosted), GitHub macOS 26, or a provisioned private Mac
+        description: x1s uses GitHub macos-latest; other targets use macOS 15, macOS 26, or a provisioned private Mac
         type: choice
         options: [hosted, macos-26, self-hosted]
         default: hosted
@@ -34,8 +38,8 @@ on:
         type: choice
         options: [from-release.conf, 'true', 'false']
         default: from-release.conf
-        # y2s is a first-install-only target: from-release.conf is upgraded to
-        # WRITES=true below so a dispatched build produces a flashable TWRP ZIP.
+        # x1s/y2s are first-install-only targets: default dispatch enables the
+        # writable TWRP ZIP. Explicit WRITES=false remains a read-only preflight.
       outputs:
         description: Override release.conf OUTPUTS (e.g. "twrp restore tar"); empty keeps the file's value
         type: string
@@ -45,7 +49,7 @@ on:
         type: string
         default: ''
       data_gb:
-        description: iOS data volume size in GB (16-112) or all of userdata; S20 only (S20+ and S20 Ultra always use all)
+        description: iOS data volume size in GB (16-112) or all of userdata; x1s, S20+, and Ultra always use all
         type: choice
         options: [from-release.conf, all, '32', '64', '96']
         default: from-release.conf
@@ -81,21 +85,25 @@ jobs:
       s20: ${{ steps.pick.outputs.s20 }}
       family: ${{ steps.pick.outputs.family }}
       y2s_family: ${{ steps.pick.outputs.y2s_family }}
+      x1s5g: ${{ steps.pick.outputs.x1s5g }}
     steps:
       - name: Pick the phones to build
         id: pick
         env:
           S20: ${{ inputs.s20 }}
+          X1S5G: ${{ inputs.x1s5g }}
           S20PLUS: ${{ inputs.s20plus }}
           S20ULTRA: ${{ inputs.s20ultra }}
         run: |
           t=()
           [ "$S20" = true ] && t+=('"x1slte"')
+          [ "$X1S5G" = true ] && t+=('"x1s"')
           [ "$S20PLUS" = true ] && t+=('"y2s"')
           [ "$S20ULTRA" = true ] && t+=('"z3s"')
           [ ${#t[@]} -gt 0 ] || { echo '::error::Tick at least one phone.'; exit 1; }
           echo "targets=[$(IFS=,; echo "${t[*]}")]" >> "$GITHUB_OUTPUT"
           echo "s20=$S20" >> "$GITHUB_OUTPUT"
+          echo "x1s5g=$X1S5G" >> "$GITHUB_OUTPUT"
           fam=()
           [ "$S20PLUS" = true ] && fam+=('"y2s"')
           [ "$S20ULTRA" = true ] && fam+=('"z3s"')
@@ -130,9 +138,9 @@ jobs:
     uses: ./.github/workflows/y2s-firmware.yml
     # The encrypted board-input handoff key lives in the private-images environment.
     secrets: inherit
-  # The S20 needs no UEFI build: it starts at once, in parallel with the S20+ family's Mu job.
+  # G980F keeps its current path; G981B builds a clean, probe-free Mu-x1s on macos-latest.
   build-s20:
-    name: Build Galaxy S20
+    name: Build Galaxy S20 LTE
     needs: configuration
     if: needs.configuration.outputs.s20 == 'true'
     strategy:
@@ -263,8 +271,15 @@ jobs:
             gh release download --repo "$GH_REPO" --pattern board-inputs.tar.gz --dir "$(dirname "$archive")" -- "$INPUTS_TAG"
           fi
           python3 tools/release/hosted_inputs.py unpack \
-            --archive "$archive" --root "$GITHUB_WORKSPACE" --sha256 "$INPUTS_SHA256"
+            --archive "$archive" --root "$GITHUB_WORKSPACE" --sha256 "$INPUTS_SHA256" --device "${{ matrix.target }}"
           rm "$archive"
+      - name: Require the measured G981B boot DTBH
+        if: matrix.target == 'x1s'
+        run: |
+          test -s inputs/x1s/boot-dtb.img || {
+            echo '::error::Add only inputs/x1s/boot-dtb.img from the reviewed private-input snapshot; AP/super/PIT dumps are not used by this workflow.'
+            exit 1
+          }
       - name: Fetch encrypted S20+ board inputs (Mu UEFI + boot DTBH)
         if: (matrix.target == 'y2s' || matrix.target == 'z3s') && inputs.runner != 'self-hosted'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -297,12 +312,12 @@ jobs:
         run: |
           test ! -e "$RELEASE_OUT"
           args=(--set "OUT=$RELEASE_OUT" --set "TARGETS=$TARGET_INPUT")
-          if [ "$TARGET_INPUT" = y2s ] || [ "$TARGET_INPUT" = z3s ]; then
+          if [ "$TARGET_INPUT" = y2s ] || [ "$TARGET_INPUT" = z3s ] || [ "$TARGET_INPUT" = x1s ]; then
             if [ "$MODE_INPUT" != from-release.conf ] && [ "$MODE_INPUT" != fresh ]; then
               echo "::error::$TARGET_INPUT TWRP is first-install only; choose mode from-release.conf or fresh."
               exit 1
             fi
-            # Measured y2s image geometry: full userdata, first-install only.
+            # Measured x1s/y2s layouts require full userdata and a fresh install.
             args+=(--set IOS_DATA_GB=all --set MODE=fresh)
             # release.conf defaults to a read-only preflight for safety. This is
             # an explicitly dispatched release build: ship a flashable ZIP unless
@@ -312,6 +327,7 @@ jobs:
           if [ "$MODE_INPUT" != from-release.conf ] && [ "$TARGET_INPUT" = x1slte ]; then args+=(--set "MODE=$MODE_INPUT"); fi
           if [ "$WRITES_INPUT" != from-release.conf ]; then args+=(--set "WRITES=$WRITES_INPUT"); fi
           if [ -n "$OUTPUTS_INPUT" ]; then args+=(--set "OUTPUTS=$OUTPUTS_INPUT"); fi
+          if [ "$TARGET_INPUT" = x1s ] && [ -z "$OUTPUTS_INPUT" ]; then args+=(--set OUTPUTS=twrp); fi
           if [ -n "$VERSION_INPUT" ]; then args+=(--set "VERSION=$VERSION_INPUT"); fi
           if [ "$DATA_INPUT" != from-release.conf ] && [ "$TARGET_INPUT" = x1slte ]; then args+=(--set "IOS_DATA_GB=$DATA_INPUT"); fi
           if [ -n "$MODS_INPUT" ]; then args+=(--set "MODS_DISABLE=$MODS_INPUT"); fi
@@ -408,6 +424,19 @@ jobs:
     timeout-minutes: 360
     env: *phone-env
     steps: *phone-steps
+  build-x1s:
+    name: Build Galaxy S20 5G (x1s)
+    needs: configuration
+    if: needs.configuration.outputs.x1s5g == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x1s]
+    environment: private-images
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted", "macOS", "exynos990-private"]') || 'macos-latest' }}
+    timeout-minutes: 360
+    env: *phone-env
+    steps: *phone-steps
   build-s20ultra:
     name: Build Galaxy S20 Ultra
     needs: [configuration, y2s-board]
@@ -424,7 +453,7 @@ jobs:
     steps: *phone-steps
   release:
     name: Add to the GitHub release
-    needs: [configuration, build-s20, build-s20plus, build-s20ultra]
+    needs: [configuration, build-s20, build-x1s, build-s20plus, build-s20ultra]
     # Runs once after every phone, even if one failed: finished phones are still added.
     if: ${{ !cancelled() && inputs.release_tag != '' && needs.configuration.result == 'success' }}
     runs-on: ubuntu-24.04

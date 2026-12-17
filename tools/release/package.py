@@ -14,7 +14,7 @@ import sys
 import tempfile
 from cache import digest
 from images import android_head, apfs, recovery, hfs_kit
-from manage import ROOT, profile, IMAGE_TARGETS, Y2S_FAMILY
+from manage import ROOT, profile, IMAGE_TARGETS, Y2S_FAMILY, X1S_FAMILY
 
 
 def package(device, dest):
@@ -24,9 +24,10 @@ def package(device, dest):
     dest = dest.absolute()
     if dest.exists():
         raise ValueError('destination already exists; use a new candidate directory')
-    # x1slte keeps its long-standing paths. y2s has its own stock-geometry
-    # recovery image and a debloated sysimage tree; never share the x1slte input.
-    rec = ROOT / (f'out/{device}/{device}-recovery.img' if device in Y2S_FAMILY else 'out/x1slte-recovery.img')
+    # x1slte keeps its long-standing paths. The y2s and x1s targets each use
+    # their own stock-geometry recovery image; never reuse an LTE sibling image.
+    rec = ROOT / (f'out/{device}/{device}-recovery.img'
+                  if device in Y2S_FAMILY + X1S_FAMILY else 'out/x1slte-recovery.img')
     system = ROOT / 'userland/system.apfs'
     recovery(rec, d)
     apfs(system, d['layout']['system_max_bytes'])

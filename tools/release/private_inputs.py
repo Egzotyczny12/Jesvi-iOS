@@ -10,14 +10,20 @@ Y2S_BOARD_INPUTS = ('inputs/y2s/Mu-y2s.img', 'inputs/y2s/stock-boot-dtbh.img')
 
 
 def inventory():
-    paths = ['inputs/x1slte', 'inputs/tools', 'inputs/toolchain.json',
+    paths = ['inputs/tools', 'inputs/toolchain.json',
              'sysimage/rootfs', 'sysimage/cryptex', 'sysimage/cryptex-app',
              'sysimage/20F66__iPhone10,3_6', 'sysimage/system.manifest',
              'sysimage/var.skel', 'sysimage/DeviceTree.d22ap.im4p', 'sysimage/extraction.json', 'userland/hfs-kit.bin']
+    if (ROOT / 'inputs/x1slte').exists():
+        paths.append('inputs/x1slte')
     paths += [str(p.relative_to(ROOT)) for p in sorted(ROOT.glob('userland/hfs-kit-*.bin'))]  # IOS_DATA_GB sizes
     paths += [str(p.relative_to(ROOT)) for p in sorted(ROOT.glob('fw-*')) if p.is_dir()]
     if any((ROOT / path).exists() for path in Y2S_BOARD_INPUTS):
         paths.extend(Y2S_BOARD_INPUTS)
+    # Only the boot DT table is needed for hosted x1s builds. Keep the much
+    # larger stock AP/PIT/super dumps local and out of the CI input bundle.
+    if (ROOT / 'inputs/x1s/boot-dtb.img').is_file():
+        paths.append('inputs/x1s/boot-dtb.img')
     if (ROOT / 'jb').exists():
         paths.append('jb')
     result = {}

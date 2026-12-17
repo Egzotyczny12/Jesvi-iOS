@@ -30,8 +30,8 @@ type linuxDevice struct {
 	parts      map[string]partition
 	writes     map[string]*os.File
 	// sibling: the LTE/5G sibling of the model this package was measured on (G981B in an
-	// S20 package, G985F in an S20+ package). It installs like the measured model, because
-	// openRecovery only gets here when every destination partition has the exact measured size.
+	// S20 package, G985F in an S20+ package). It may pass read-only identity and geometry
+	// checks, but the installer never writes to a sibling without its own exact-model profile.
 	sibling bool
 	lock    *os.File
 	archive *os.File

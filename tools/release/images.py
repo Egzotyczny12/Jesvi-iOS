@@ -21,7 +21,7 @@ def android_head(path):
         u32 = lambda at: struct.unpack_from('<I', h, at)[0]
         page, version = u32(36), u32(40)
         if page != 2048 or version != 2:
-            raise ValueError('x1slte requires Android header v2 and 2048-byte pages')
+            raise ValueError('Samsung S20 family requires Android header v2 and 2048-byte pages')
         align = lambda n: (n + page - 1) // page * page
         dtbo_size = u32(1632)
         dtb_at = page + sum(align(u32(at)) for at in (8, 16, 24)) + align(dtbo_size)

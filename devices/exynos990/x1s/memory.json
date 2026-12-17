@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "observation_only": true,
+  "source": "Owner-supplied TWRP read-only ADB capture, 2026-12-17: /proc/cmdline, /proc/iomem, /proc/device-tree root cells, memory@*/reg and reserved-memory/*/reg.",
+  "device_tree_cells": {
+    "address_cells": 2,
+    "size_cells": 1,
+    "reg_byte_order": "big-endian"
+  },
+  "boot_facts": {
+    "ddr_size_gb": 12,
+    "dram_info": "01,07,00,12G",
+    "sec_debug_lpddr4_size_gb": 12,
+    "mem_total_kb": 11167004,
+    "framebuffer_base": "0xF1000000",
+    "panel_id_decimal": 8454403,
+    "dtbo_index": 4,
+    "bootloader": "G981BXXSNHYB1",
+    "board_revision": 22
+  },
+  "zero_sized_memory_node": {
+    "name": "memory@c0000000",
+    "start": "0xC0000000",
+    "size": "0x0",
+    "usable": false
+  },
+  "memory_banks": [
+    {"node": "memory@80000000", "start": "0x80000000", "size": "0x3AB00000"},
+    {"node": "memory@c1200000", "start": "0xC1200000", "size": "0x1EE00000"},
+    {"node": "memory@e1900000", "start": "0xE1900000", "size": "0x1E700000"}
+  ],
+  "high_memory_bank_series": {
+    "first_node": "memory@880000000",
+    "start": "0x880000000",
+    "count": 20,
+    "stride": "0x20000000",
+    "size_each": "0x20000000",
+    "last_node": "memory@ae0000000",
+    "end_exclusive": "0xB00000000"
+  },
+  "iomem_system_ram_inclusive": [
+    {"start": "0x80000000", "end": "0xBAAFFFFF"},
+    {"start": "0xC1200000", "end": "0xDFFFFFFF"},
+    {"start": "0xE1900000", "end": "0xFFFFFFFF"},
+    {"start": "0x880000000", "end": "0xAFFFFFFFF"}
+  ],
+  "reserved_memory": [
+    {"name": "abox-pci-rmem", "start": "0xF4200000", "size": "0x00800000"},
+    {"name": "abox-rdma-compr", "start": "0xF7FB0000", "size": "0x00050000"},
+    {"name": "abox-rmem", "start": "0xF8000000", "size": "0x02A00000"},
+    {"name": "camera_rmem", "start": "0xED210000", "size": "0x00100000"},
+    {"name": "cp_msi_rmem", "start": "0xF6200000", "size": "0x00100000"},
+    {"name": "cp_rmem", "start": "0xF0000000", "size": "0x00800000"},
+    {"name": "cp_rmem_2", "start": "0xD0000000", "size": "0x04000000"},
+    {"name": "el2_code", "start": "0xC1400000", "size": "0x00200000"},
+    {"name": "el2_earlymem", "start": "0xAFE800000", "size": "0x01800000"},
+    {"name": "el3mon_reserve", "start": "0xBAB00000", "size": "0x05500000"},
+    {"name": "kaslr", "start": "0x80001000", "size": "0x00001000"},
+    {"name": "s2mpu_table", "start": "0xC1800000", "size": "0x00300000"},
+    {"name": "sec_debug_magic", "start": "0x80000000", "size": "0x00001000"},
+    {"name": "sec_rdx_bootdev", "start": "0x880000000", "size": "0x0AD00000"},
+    {"name": "seclog_mem", "start": "0xC3000000", "size": "0x00080000"},
+    {"name": "secure_camera", "start": "0x96000000", "size": "0x03200000"},
+    {"name": "teegris_rmem", "start": "0xED310000", "size": "0x00200000"},
+    {"name": "wifi_msi_rmem", "start": "0xF7200000", "size": "0x00100000"}
+  ],
+  "warnings": [
+    "The legacy x1slte payload base 0xF0000000 overlaps this device's cp_rmem reservation.",
+    "x1s cp_msi_rmem is 1 MiB; the shared xnuloader table keeps a 4 KiB default for x1slte/y2s and selects the measured 1 MiB range only when built with X1S_CP_LAYOUT=1.",
+    "This observation supplies RAM geometry, not an x1s UEFI/loader payload map or a build-qualified board configuration."
+  ]
+}

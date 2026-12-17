@@ -125,6 +125,12 @@ func TestSiblingModelsAccepted(t *testing.T) {
 		if siblingOnly(c, pair[0]) {
 			t.Fatalf("%s is the measured model, not a sibling", pair[0])
 		}
+		if writesAllowedForModel(c, pair[1]) {
+			t.Fatalf("sibling model %s must remain read-only", pair[1])
+		}
+		if !writesAllowedForModel(c, pair[0]) {
+			t.Fatalf("measured model %s should retain the package write setting", pair[0])
+		}
 	}
 	// Not siblings: other boards, and the regional variant of the measured model itself.
 	c := Config{Models: []string{"SM-G980F"}}
@@ -132,6 +138,20 @@ func TestSiblingModelsAccepted(t *testing.T) {
 		if siblingOnly(c, m) {
 			t.Fatalf("%s must not be treated as an S20 sibling", m)
 		}
+	}
+}
+
+func TestSiblingModelPreflightDoesNotDisableItsOwnProfile(t *testing.T) {
+	c := Config{AllowWrites: true, Models: []string{"SM-G981B"}}
+	if !writesAllowedForModel(c, "SM-G981B") {
+		t.Fatal("an exact-model x1s profile must be eligible to write after its profile enables writes")
+	}
+	if writesAllowedForModel(c, "SM-G980F") {
+		t.Fatal("the unmeasured LTE sibling must remain read-only in an x1s profile")
+	}
+	c.AllowWrites = false
+	if writesAllowedForModel(c, "SM-G981B") {
+		t.Fatal("preflight configuration must never write")
 	}
 }
 

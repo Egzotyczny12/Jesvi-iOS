@@ -1,8 +1,10 @@
 # Adding an Exynos 990 board
 
 The first five families are S20, S20+, S20 Ultra, Note20 and Note20 Ultra. S20 FE
-Exynos is a later candidate. Only `x1slte`/SM-G980F currently has a measured profile;
-the other directories are invitations to maintain a port, not compatibility claims.
+Exynos is a later candidate. `x1slte`/SM-G980F and `x1s`/SM-G981B now have separate
+measured identity and memory profiles. The x1s profile records owner-run UEFI
+staging/CP qualification, but its production boot and installer are still under
+development; a measured profile is not a general compatibility claim.
 
 ## Contributor workflow
 
@@ -17,8 +19,9 @@ the other directories are invitations to maintain a port, not compatibility clai
 4. Collect the table below. Cite the Samsung kernel DTS/driver file and line or a
    sanitized measurement for each hardware claim. Label unknowns explicitly.
 5. Add a real board adapter and UEFI/loader configuration; update cache inputs,
-   image validators and fixtures. The current executable adapter intentionally
-   supports only x1slte. Adding JSON does not make `build.sh images` work on a board.
+   image validators and fixtures. The executable adapters currently cover x1slte
+   and development x1s paths. Adding JSON alone does not make `build.sh images`
+   work on a board or qualify its installer.
 6. Build from a fresh isolated checkout. Validate output geometry without touching
    the phone. Bring up serial/logging and a recoverable loader before drivers.
 7. Submit hardware evidence separately for boot, display, touch, storage, charging,

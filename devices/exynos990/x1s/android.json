@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "source": "SM-G981BXXSNHYB1 XEO stock AP super.img from the owner-supplied SAMFW archive; sparse-expanded metadata, cross-checked against the matching PIT and live TWRP geometry",
+  "android_stash_offset": 9435086848,
+  "android_super": {
+    "metadata_max_size": 65536,
+    "metadata_slots": 2,
+    "logical_block_size": 4096,
+    "alignment": 1048576,
+    "first_logical_sector": 2048,
+    "groups": [
+      {
+        "name": "group_basic",
+        "max_size": 9432989696
+      }
+    ]
+  }
+}

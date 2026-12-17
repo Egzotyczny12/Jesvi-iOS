@@ -54,9 +54,15 @@ struct payload_entry { char name[16]; uint32_t size; uint32_t reserved; };
  * nothing at runtime writes recovery any more. -DLOG_IN_RECOVERY=1 brings back y2s's place.
  */
 #ifndef SUPER_TAIL_START
-/* Default is the qualified x1slte layout. y2s must override this from stock
+/* The x1s value is the 1 MiB-aligned end of the last stock logical extent
+ * measured from G981BXXSNHYB1; keep its loader log out of logical partitions. */
+#ifdef XNULOADER_X1S
+#define SUPER_TAIL_START 0x216D00000ULL
+#else
+/* Default is the qualified x1slte layout. y2s overrides this from stock
  * G986B super metadata: -DSUPER_TAIL_START=0x217000000 (see tools/y2s/). */
 #define SUPER_TAIL_START 0x1E8B04000ULL
+#endif
 #endif
 #if LOG_IN_RECOVERY
 #define LOG_PARTITION       u"recovery"   /* y2s has no logdump: park the log in the recovery image */
@@ -817,6 +823,20 @@ static const struct platform platform_y2s = {
 	.watch_quietly = 1,
 };
 
+#ifdef XNULOADER_X1S
+/* Galaxy S20 5G (SM-G981B): same Exynos 990 core topology and GIC as y2s,
+ * with its own build identity and strict CP-memory reservation profile.
+ */
+static const struct platform platform_x1s = {
+	.name = "x1s", .io_base = 0x02000000, .io_size = 0x19000000,
+	.gic_dist = 0x10101000, .gic_redist = 0x10102000, .gic_v2 = 1, .uart = 0, .log_other_cpu = 1,
+	.cores = 8, .mpidrs = platform_y2s_mpidrs,
+	.small_cores = 0x0f,
+	.fb_base = 0xF1000000,
+	.watch_quietly = 1,
+};
+#endif
+
 /*
  * The devices the loader knows, told apart by the framebuffer base their UEFI reports. A port to another
  * device adds its description here (common/new-device.sh writes a starting point, docs/PORTING.md says
@@ -825,7 +845,33 @@ static const struct platform platform_y2s = {
 static const struct platform *const platforms[] = {
 	&platform_redwood,
 	&platform_y2s,
+#ifdef XNULOADER_X1S
+	&platform_x1s,
+#endif
 };
+
+static int
+platform_is_x1s(const struct platform *p)
+{
+#ifdef XNULOADER_X1S
+	return p == &platform_x1s;
+#else
+	(void)p;
+	return 0;
+#endif
+}
+
+static int
+platform_is_exynos990(const struct platform *p)
+{
+	return p == &platform_y2s || platform_is_x1s(p);
+}
+
+static int
+platform_is_s20_5g(const struct platform *p)
+{
+	return p == &platform_y2s || platform_is_x1s(p);
+}
 
 /* ------------------------------------------------------------------------ */
 
@@ -1980,8 +2026,8 @@ device_path_print(uint64_t unit, const efi_device_path *dp)
  * controller is at 0x13100000 (Samsung's ufs-exynos.c, Silicium's PlatformUfsLib), where offsets
  * and lengths in a request descriptor are in bytes and a slot is cleared by writing a one.
  */
-#define HC_PA              (PLAT == &platform_y2s ? 0x13100000ULL : 0x1d84000ULL)
-#define HC_EXYNOS          (PLAT == &platform_y2s)
+#define HC_PA              (platform_is_exynos990(PLAT) ? 0x13100000ULL : 0x1d84000ULL)
+#define HC_EXYNOS          (platform_is_exynos990(PLAT))
 #define HC_CAP             0x00
 #define HC_VER             0x08
 #define HC_IS              0x20
@@ -3183,7 +3229,20 @@ static int
 reserve_download_buffer(void)
 {
 	if (download_base) return 1;
-	if (PLAT == &platform_y2s) {
+	if (platform_is_x1s(PLAT)) {
+		static uint8_t map_buf[65536];
+		uint64_t map_size = sizeof(map_buf), map_key, desc_size;
+		uint32_t desc_ver;
+		if (EFI_ERROR(BS->get_memory_map(&map_size, map_buf, &map_key, &desc_size, &desc_ver)) ||
+		    desc_size < sizeof(efi_memory_descriptor) || map_size > sizeof(map_buf) || map_size % desc_size ||
+		    !s20_efi_map_covers(map_buf, map_size, desc_size, 0xe2000000ULL, DOWNLOAD_MAX_SIZE,
+		        EfiBootServicesData, 0)) {
+			print("x1s staging: expected full BootServicesData range %x+%x; refusing to allocate dynamically\n",
+			    (uint64_t)0xe2000000ULL, (uint64_t)DOWNLOAD_MAX_SIZE);
+			return 0;
+		}
+		download_base = 0xe2000000ULL;
+	} else if (platform_is_s20_5g(PLAT)) {
 		if (!allocate_low_dma(DOWNLOAD_MAX_SIZE, 0x10000, &download_base)) return 0;
 	} else if (!allocate_loader_memory(DOWNLOAD_MAX_SIZE, 0x1000, 0x1000, ~0ULL, &download_base)) return 0;
 	print("download buffer: %x size %x\n", download_base, (uint64_t)DOWNLOAD_MAX_SIZE);
@@ -3231,7 +3290,7 @@ report_cellular_memory(void)
 	uint64_t map_size = sizeof(map_buf), key, stride;
 	uint32_t version, reserved = 0, normal_nc = 0;
 	cellular_memory_ready = 0;
-	if (PLAT != &platform_y2s) return;
+	if (!platform_is_s20_5g(PLAT)) return;
 	if (EFI_ERROR(BS->get_memory_map(&map_size, map_buf, &key, &stride, &version)) ||
 	    stride < sizeof(efi_memory_descriptor) || map_size > sizeof(map_buf)) {
 		print("cellular memory: reserved 0/3 (memory map unavailable)\n");
@@ -6126,13 +6185,14 @@ reserve_cellular_memory(void)
 	static uint8_t map[65536];
 	uint64_t bytes = sizeof(map), key, stride;
 	uint32_t version;
-	if (PLAT != &platform_y2s) return 0;
+	if (!platform_is_s20_5g(PLAT)) return 0;
 	cp_dxe = cellular_dxe_services();
 	if (!cp_dxe) return 0;
 	if (EFI_ERROR(BS->get_memory_map(&bytes, map, &key, &stride, &version)) ||
 	    stride < sizeof(efi_memory_descriptor) || bytes > sizeof(map) || bytes % stride) return 0;
 	int legacy = 0;
-	for (uint64_t off = 0; off < bytes; off += stride) {
+	/* Only the y2s legacy UEFI map owns this old 16 MiB XNU Download range. */
+	for (uint64_t off = 0; PLAT == &platform_y2s && off < bytes; off += stride) {
 		efi_memory_descriptor *d = (efi_memory_descriptor *)(map + off);
 		if (d->phys_start == 0xf0000000 && d->pages == 0x1000 && d->type == EfiBootServicesData) legacy++;
 	}
@@ -6151,7 +6211,7 @@ reserve_cellular_memory(void)
 		if (i == 0 && legacy == 1) continue;
 		if (!s20_efi_map_covers(map, bytes, stride, base, cp_probe[i].size, EfiConventionalMemory, 0)) return 0;
 	}
-	if (legacy == 1) {
+	if (PLAT == &platform_y2s && legacy == 1) {
 		efi_status status = BS->free_pages(0xf0000000, 0x1000);
 		print("cellular reservation: release fixed download status %x\n", status);
 		if (EFI_ERROR(status)) return 0;
@@ -6712,6 +6772,12 @@ efi_main(efi_handle image, efi_system_table *st)
 		print("display %d x %d at %x\n", (uint64_t)SCREEN.width, (uint64_t)SCREEN.height, SCREEN.base);
 	}
 	print("platform %s\n", PLAT->name);
+#ifdef XNULOADER_X1S
+	if (!platform_is_x1s(PLAT)) {
+		print("x1s loader: framebuffer did not identify x1s; no memory claims made\n");
+		for (;;) { BS->stall(1000000); }
+	}
+#endif
 	if (PLAT == &platform_y2s && SCREEN.base != 0) {
 		boot_logo();
 	}
@@ -6719,7 +6785,20 @@ efi_main(efi_handle image, efi_system_table *st)
 	return cellular_memory_preflight();
 #endif
 #ifdef CELLULAR_RESERVE_CP
-	if (PLAT == &platform_y2s) {
+	if (platform_is_x1s(PLAT)) {
+		if (!reserve_cellular_memory()) {
+			print("x1s CP reservation failed; refusing staging and kernel boot\n");
+			release_cellular_memory();
+			for (;;) { BS->stall(1000000); }
+		}
+		report_cellular_memory();
+		if (!cellular_memory_ready) {
+			print("x1s CP map/cache verification failed; refusing staging and kernel boot\n");
+			release_cellular_memory();
+			for (;;) { BS->stall(1000000); }
+		}
+		print("x1s CP ranges reserved at measured sizes; modem remains off\n");
+	} else if (PLAT == &platform_y2s) {
 		if (reserve_cellular_memory()) {
 			print("cellular reservation: retained for iOS; modem stays off\n");
 		} else {
@@ -6728,7 +6807,7 @@ efi_main(efi_handle image, efi_system_table *st)
 		}
 	}
 #endif
-	if (PLAT == &platform_y2s) {
+	if (platform_is_s20_5g(PLAT)) {
 		y2s_calliope_stop();
 	}
 

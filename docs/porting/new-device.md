@@ -18,14 +18,19 @@ not supported yet, you only add what is unique to it.
 |---|---|---|
 | x1slte | Galaxy S20 (SM-G980F) | validated, daily driver |
 | y2s | Galaxy S20+ 5G (SM-G986B) | development, boot-tested, CI builds |
-| x1s | Galaxy S20 5G (SM-G981B) | unmaintained, inherits x1slte |
+| x1s | Galaxy S20 5G (SM-G981B) | unmaintained, measured identity/storage/RAM; no inherited board adapter |
 | y2slte | Galaxy S20+ (SM-G985F) | unmaintained, inherits y2s |
 | z3s | Galaxy S20 Ultra (SM-G988B) | development, first-boot profile, CI builds ([notes](../devices/z3s.md)) |
 | c1s | Galaxy Note20 (SM-N980F/N981B) | unmaintained |
 | c2s | Galaxy Note20 Ultra (SM-N985F/N986B) | unmaintained |
 | r8s | Galaxy S20 FE (SM-G780F) | unmaintained |
 
-`python3 tools/release/targets.py` prints the live list.
+`python3 tools/release/targets.py` prints the live list. The existing private
+TWRP workflow builds the measured S20 `x1slte` profile under the family ZIP name
+`x1s`; G981B is accepted only for read-only preflight until an exact `x1s`
+build and installer path is qualified. The G981B identity/storage profile is
+recorded, but the live TWRP LP map is not stock installer evidence. A new target
+folder alone does not add an image adapter or a GitHub Actions build.
 
 ## No firmware hunting for the boot tree
 
@@ -40,9 +45,10 @@ download and no IMEI. If your phone's stock boot tree turns out different, extra
 1. **Create the folder:** `tools/devices/new-device.sh <codename> <model> "<name>"`. If your phone
    already has a folder (x1s, z3s, c1s, c2s, r8s), skip this.
 2. **Measure your phone** while it still runs Android, and fill in `target.conf`: RAM, storage,
-   panel, touch, modem, Wi-Fi chip. Set `TARGET_INHERIT` to the closest working phone
-   (`x1slte` for S20-like boards, `y2s` for the 5G S20+). Write down where each fact came from.
-   Never post IMEI, serials or EFS.
+   panel, touch, modem, Wi-Fi chip. Set `TARGET_INHERIT` only when the inherited board settings
+   have been verified on this exact model; shared SoC or family name alone is not enough. For
+   example, x1s has its own measured 12 GB memory map and does not inherit x1slte's 8 GB loader
+   settings. Write down where each fact came from. Never post IMEI, serials or EFS.
 3. **Partitions:** record the partition sizes and layout in `device.json` from your phone's PIT /
    by-name map (see `docs/release/device-evidence-y2s.md` for a worked example). The installer
    refuses to write until `installer_validated` is true.

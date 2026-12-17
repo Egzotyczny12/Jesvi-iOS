@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "observation_only": true,
+  "source": {
+    "firmware": "G981BXXSNHYB1 XEO",
+    "archive": "SAMFW.COM_SM-G981B_XEO_G981BXXSNHYB1_fac.zip",
+    "archive_sha256": "05b93a3bfd19b29c777976632fc40e526b04b81c25bccebec077174248769597",
+    "ap_member": "AP_G981BXXSNHYB1_G981BXXSNHYB1_MQB93101037_REV01_user_low_ship_MULTI_CERT_meta_OS13.tar.md5",
+    "pit_member": "PICASSO3_EUR_OPEN.pit",
+    "super_image": "super_x1s.img (Android sparse image; expanded size from header)",
+    "note": "Stock firmware evidence, not the live TWRP map and not an installer write authorization."
+  },
+  "pit": {
+    "file": "PICASSO3_EUR_OPEN.pit",
+    "sha256": "d973058b4005b0ce5c5dda5064a8f3abdb71d7a647887f189db200a62b4d1460",
+    "partition_block_size_bytes": 4096,
+    "partitions": {
+      "boot": {"first_block": 31120, "block_count": 15104, "size_bytes": 61865984},
+      "recovery": {"first_block": 46224, "block_count": 16848, "size_bytes": 69009408},
+      "dtbo": {"first_block": 29056, "block_count": 2048, "size_bytes": 8388608},
+      "super": {"first_block": 103424, "block_count": 2304000, "size_bytes": 9437184000},
+      "userdata": {"first_block": 2850304, "block_count": 0, "size_bytes": null, "open_ended": true}
+    }
+  },
+  "super_partition": {
+    "name": "super",
+    "first_sector": 2048,
+    "size_bytes": 9437184000,
+    "size_sectors": 18432000,
+    "flags": []
+  },
+  "sparse_image": {
+    "block_size_bytes": 4096,
+    "expanded_blocks": 2304000,
+    "chunks": 154,
+    "expanded_size_bytes": 9437184000
+  },
+  "metadata": {
+    "version": "10.0",
+    "header_bytes": 128,
+    "table_bytes": 464,
+    "serialized_bytes": 592,
+    "max_size_bytes": 65536,
+    "slots": 2,
+    "flags": []
+  },
+  "groups": [
+    {
+      "name": "default",
+      "max_size_bytes": 0
+    },
+    {
+      "name": "group_basic",
+      "max_size_bytes": 9432989696
+    }
+  ],
+  "block_device": {
+    "name": "super",
+    "first_sector": 2048,
+    "size_bytes": 9437184000,
+    "alignment_bytes": 1048576,
+    "alignment_offset_bytes": 0,
+    "flags": []
+  },
+  "highest_allocated_physical_sector_exclusive": 17522992,
+  "partitions": {
+    "system": {
+      "group": "group_basic",
+      "attributes": ["readonly"],
+      "logical_sectors": 12190824,
+      "logical_bytes": 6241701888,
+      "extents": [[0, 12190824, 2048]]
+    },
+    "vendor": {
+      "group": "group_basic",
+      "attributes": ["readonly"],
+      "logical_sectors": 2850152,
+      "logical_bytes": 1459277824,
+      "extents": [[0, 2850152, 12193792]]
+    },
+    "product": {
+      "group": "group_basic",
+      "attributes": ["readonly"],
+      "logical_sectors": 2468784,
+      "logical_bytes": 1264017408,
+      "extents": [[0, 2468784, 15044608]]
+    },
+    "odm": {
+      "group": "group_basic",
+      "attributes": ["readonly"],
+      "logical_sectors": 8496,
+      "logical_bytes": 4349952,
+      "extents": [[0, 8496, 17514496]]
+    }
+  }
+}

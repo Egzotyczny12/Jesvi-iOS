@@ -13,7 +13,7 @@ import tempfile
 import zipfile
 from cache import digest, fingerprint
 from go_toolchain import ensure, environment
-from manage import ROOT, profile, Y2S_FAMILY
+from manage import ROOT, profile, Y2S_FAMILY, X1S_FAMILY
 
 META = {'installer.json', 'README.txt',
         'META-INF/com/google/android/update-binary', 'META-INF/com/google/android/updater-script'}
@@ -132,7 +132,7 @@ def package(bundle, output, mode='fresh', experimental=False):
     # y2s is a first-install target only: this ZIP always erases and initializes
     # userdata. Once iOS is running, updates come from the loader's Log access
     # menu (./y2s.sh rflash / tflash), never from a second TWRP flash.
-    if device['id'] in Y2S_FAMILY and mode != 'fresh':
+    if device['id'] in Y2S_FAMILY + X1S_FAMILY and mode != 'fresh':
         raise ValueError(f"{device['id']} TWRP ZIP is first-install only; pass --mode fresh; use the loader for updates")
     avb, avb_key = ROOT / 'inputs/tools/avbtool.py', ROOT / 'inputs/tools/testkey_rsa4096.pem'
     for tool in (avb, avb_key):
@@ -151,7 +151,18 @@ def package(bundle, output, mode='fresh', experimental=False):
     config = device_config(device, 'install', mode, experimental)
     config.update(files=manifest['files'], kit_sha256=digest(kit), kit_bytes=kit.stat().st_size,
                   data_bytes=__import__('targets').data_bytes(device['partitions']['userdata']))
-    if device['id'] in Y2S_FAMILY:
+    if device['id'] in X1S_FAMILY:
+        readme = (f'Jesvi iOS for {device["name"]} ({device["id"]}). Mode: fresh. Writes enabled: {experimental}.\n'
+                  'EXPERIMENTAL SM-G981B TEST BUILD. XNU boot and the installer are not hardware-qualified.\n'
+                  'This test phone is treated as disposable: a fresh install erases userdata and replaces the\n'
+                  'measured iOS system image in super. Keep the matching stock AP and an Odin/TWRP restore path available.\n'
+                  'The installer writes only boot, recovery, super and userdata. It never writes sboot/sboot2/blcmd,\n'
+                  'EFS (efs/sec_efs/cpefs), CP/NV (radio/modem/cp_debug/nad_refer/nv_data), or bootloader partitions.\n'
+                  'There is no Android/data preservation step.\n'
+                  'Install from TWRP after checking the exact model and partition report. Installation waits\n'
+                  'for physical confirmation; cancel if the identity or geometry differs. No automatic reboot.\n'
+                  'This ZIP is a private bring-up candidate, not an authenticated public release.\n')
+    elif device['id'] in Y2S_FAMILY:
         readme = (f'Jesvi iOS for {device["name"]} ({device["id"]}). Mode: fresh. Writes enabled: {experimental}.\n'
                   'HARDWARE QUALIFICATION PENDING. No partition-table changes, no automatic reboot.\n'
                   'FIRST INSTALL ONLY, from TWRP: works from Android or over an old Jesvi iOS install,\n'

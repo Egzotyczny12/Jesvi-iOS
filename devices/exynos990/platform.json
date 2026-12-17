@@ -9,15 +9,16 @@
   "protected_partitions": [
     "efs",
     "sec_efs",
+    "cpefs",
+    "nv_data",
     "radio",
     "modem",
+    "cp_debug",
+    "nad_refer",
     "bootloader",
     "sboot",
-    "param",
-    "up_param",
-    "dtbo",
-    "vbmeta",
-    "vbmeta_samsung"
+    "sboot2",
+    "blcmd"
   ],
   "notes": "Shared SoC is not evidence of compatible panel, memory, firmware or partitions."
 }

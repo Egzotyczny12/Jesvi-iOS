@@ -24,8 +24,9 @@ common/devices/<board>.conf  loader memory map, UEFI, DTB (TARGET_BOARD_CONF)
 ./build.sh target x1slte --format mods     # mods in application order
 ```
 
-**Config order:** `platform.conf`, then `TARGET_INHERIT` (e.g. `x1s` inherits
-`x1slte` and changes modem/RAM), then the target. Later values win; unknown keys,
+**Config order:** `platform.conf`, then any explicit `TARGET_INHERIT`, then the
+target. `x1s` has its own 5G board configuration and does not inherit the x1slte
+8 GB board/memory settings. Later values win; unknown keys,
 `$`, backticks and backslashes are rejected. `TARGET_STATUS` must equal
 `device.json`'s status, and a buildable target's models/bootloaders/products/super
 size must agree with `device.json`.
@@ -46,12 +47,15 @@ mods, each by name. `release.conf` `MODS_DISABLE="island"` drops optional mods.
 `userland/build.sh` applies them when `JESVI_TARGET` is set (release builds).
 
 **LTE and 5G:** ExtremeROM keeps one target per phone and picks the LTE DTBO by
-bootloader. Here the S20 LTE (`x1slte`, measured) and S20 5G (`x1s`, inherits it)
-are separate because the modem driver and RAM differ; S20+, Note20 and Note20
-Ultra use `TARGET_MODEM="auto"` until a phone of each is measured.
+bootloader. Here the S20 LTE (`x1slte`) and S20 5G (`x1s`) have separate profiles
+because modem, RAM and firmware differ. S20+, Note20 and Note20 Ultra use
+`TARGET_MODEM="auto"` until a phone of each is measured.
 
-**Status today:** `x1slte` and `y2s` have development installation profiles. G981 and G985 Exynos variants can run their respective family’s read-only preflight. The others hold public facts (from
-ExtremeROM's targets and Samsung specs) and are skipped as `unmaintained`.
+**Status today:** `x1slte`, `x1s` and `y2s` have development installation profiles.
+The x1s owner has reported a hardware PASS for the production staging interval
+and three CP reservations; XNU boot and the destructive installer still need
+qualification. The remaining targets hold public facts and are skipped as
+`unmaintained`.
 
 ## Bringing up a new phone
 

@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CP = [('cp_rmem', 0xf0000000, 0x800000),
       ('cp_msi_rmem', 0xf6200000, 0x1000),
       ('cp_rmem_2', 0xd0000000, 0x4000000)]
+X1S_CP_NAMES = ('cp_rmem', 'cp_msi_rmem', 'cp_rmem_2')
 
 
 def overlaps(first, second):
@@ -27,16 +28,33 @@ def literal_define(source, name):
     return int(match[1], 0)
 
 
-def audit(root, log_text):
+def cp_regions(root, device):
+    if device != 'x1s':
+        return CP
+    memory = json.loads((root / 'devices/exynos990/x1s/memory.json').read_text())
+    observed = {item['name']: (item['name'], int(item['start'], 16), int(item['size'], 16))
+                for item in memory['reserved_memory']}
+    if any(name not in observed for name in X1S_CP_NAMES):
+        raise ValueError('x1s memory profile is missing a CP reservation')
+    return [observed[name] for name in X1S_CP_NAMES]
+
+
+def audit(root, log_text, device='x1slte'):
     # Never combine an earlier boot's pool addresses with a later boot's
     # reservation marker when the later run is incomplete.
     markers = list(re.finditer(r'^== XNULOADER (?:run \((?:menu|usb)\)|v3) ==', log_text, re.M))
     if markers:
         log_text = log_text[markers[-1].start():]
     loader = (root / 'xnuloader/loader.c').read_text()
+    regions = cp_regions(root, device)
     sound = (root / 'xnu/files/bsd/dev/redwood_exynos_sound.c').read_text()
     allocations = []
     unknown = []
+    if device == 'x1s':
+        memory_header = (root / 'xnuloader/s20_memory.h').read_text()
+        x1s_table = re.search(r'#ifdef X1S_CP_LAYOUT\s*(.*?)#else', memory_header, re.S)
+        if not x1s_table or not re.search(r'0xf6200000ULL,\s*0x100000ULL', x1s_table[1]):
+            unknown.append('x1s loader CP MSI reservation size')
     # Old loaders use a literal CP-conflicting address. New loaders allocate
     # staging; require a saved boot's allocation instead of inferring its base.
     if re.search(r'^#define\s+DOWNLOAD_BASE\s+', loader, re.M):
@@ -70,7 +88,7 @@ def audit(root, log_text):
         else:
             unknown.append(label)
     conflicts = []
-    for cp in CP:
+    for cp in regions:
         for allocation in allocations:
             if overlaps(cp, allocation):
                 start = max(cp[1], allocation[1])
@@ -78,18 +96,20 @@ def audit(root, log_text):
                 conflicts.append(dict(cp=cp[0], owner=allocation[0],
                                       overlap_start=hex(start), overlap_size=hex(end - start)))
     return dict(scope='source candidates and saved-log allocations; not a hardware access grant',
+                device=device,
                 conflicts=conflicts, unknown=unknown,
-                cp_regions=[dict(name=n, base=hex(b), size=hex(s)) for n, b, s in CP],
+                cp_regions=[dict(name=n, base=hex(b), size=hex(s)) for n, b, s in regions],
                 allocations=[dict(name=n, base=hex(b), size=hex(s)) for n, b, s in allocations])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
+    parser.add_argument('--device', choices=('x1slte', 'x1s', 'y2s'), default='x1slte')
     parser.add_argument('--boot-log', type=Path, help='saved loader/kernel log; never contacts phone')
     args = parser.parse_args()
     try:
-        report = audit(args.root, args.boot_log.read_text(errors='replace') if args.boot_log else '')
+        report = audit(args.root, args.boot_log.read_text(errors='replace') if args.boot_log else '', args.device)
     except (OSError, ValueError) as error:
         parser.exit(2, f'{error}\n')
     print(json.dumps(report, indent=2))

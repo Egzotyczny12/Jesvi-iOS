@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "status": "diagnostic-on-device-pass; production-policy-implemented",
+  "source_memory_profile": "memory.json",
+  "payload_reference": {
+    "address": "0xE8100000",
+    "capacity_bytes": "0x00080000",
+    "reference": "shared xnuloader/loader.c; y2s legacy UEFI has a 1 MiB unused FD tail at the same address",
+    "use_condition": "Only if an x1s UEFI proves FD_BASE=0xE8000000, FD_SIZE=0x00200000, the BootShim copies the appended XNUP payload there, and the slot remains outside the built firmware volume. This is an embedded UEFI-FD slot, not free RAM."
+  },
+  "host_download_staging": {
+    "size_bytes": "0x01000000",
+    "alignment_bytes": "0x01000000",
+    "fixed_candidate_base": "0xE2000000",
+    "fixed_candidate_end_exclusive": "0xE3000000",
+    "memory_bank": "0xE1900000..0x100000000",
+    "reason": "16 MiB-aligned, below 4 GiB, inside observed System RAM, outside every fixed reserved-memory interval in memory.json and outside the reference UEFI FD/DXE/stack intervals."
+  },
+  "preferred_allocation": {
+    "method": "fixed reservation in Mu MemoryMapLib; loader verifies the full descriptor before use",
+    "size_bytes": "0x01000000",
+    "alignment_bytes": "0x01000000",
+    "base": "0xE2000000",
+    "memory_type": "EfiBootServicesData",
+    "requirements": [
+      "Reserve cp_rmem (0xF0000000+0x00800000), cp_rmem_2 (0xD0000000+0x04000000), and cp_msi_rmem (0xF6200000+0x00100000) in the UEFI memory map before staging allocation.",
+      "The owner-reported diagnostic test verified the complete interval as EfiConventionalMemory and successfully claimed it with AllocateAddress as EfiLoaderData.",
+      "Production Mu reserves the interval statically as EfiBootServicesData; the production loader verifies full-range ownership before use.",
+      "The production image must retain this policy and fail closed if the descriptor or any CP reservation differs."
+    ]
+  },
+  "do_not_use": [
+    {
+      "base": "0xF0000000",
+      "size_bytes": "0x00800000",
+      "reason": "x1s cp_rmem reservation; the x1slte legacy payload setting collides with it."
+    },
+    {
+      "base": "0xE8100000",
+      "size_bytes": "0x00080000",
+      "reason": "Do not treat the embedded UEFI payload slot as general-purpose host staging."
+    }
+  ],
+  "reference_uefi_ranges_checked_against_tested_staging": [
+    {"name": "UEFI FD", "start": "0xE8000000", "end_exclusive": "0xE8200000"},
+    {"name": "DXE Heap", "start": "0xE8200000", "end_exclusive": "0xEBE00000"},
+    {"name": "UEFI Stack", "start": "0xEBE00000", "end_exclusive": "0xEBE40000"}
+  ]
+}

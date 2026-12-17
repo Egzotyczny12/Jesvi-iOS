@@ -29,10 +29,16 @@ class ReleaseConfigTests(unittest.TestCase):
         self.assertEqual(n['twrp'], 'Jesvi-iOS_0.3_20260101_fresh_x1s.zip')
         self.assertEqual(n['restore'], 'Jesvi-iOS-Restore_0.3_20260101_x1s.zip')
 
-    def test_one_package_per_board(self):
-        # Like ExtremeROM: x1s = S20 LTE + 5G, y2s = S20+ LTE + 5G.
+    def test_x1s_diagnostic_enables_development_first_install_build(self):
+        c = release_config.load(None, ['TARGETS=x1s', 'WRITES=true', 'OUTPUTS=twrp'])
+        todo, skipped = release_config.plan(c)
+        self.assertEqual([(t, o) for t, o, _ in todo], [('x1s', 'twrp')])
+        self.assertEqual(skipped, [])
+
+    def test_target_packages_keep_exact_x1s5g_and_shared_y2s_names(self):
+        # x1s5g has a distinct 12 GB image profile; x1slte retains its existing package name.
         self.assertEqual(release_config.package_name('x1slte'), 'x1s')
-        self.assertEqual(release_config.package_name('x1s'), 'x1s')
+        self.assertEqual(release_config.package_name('x1s'), 'x1s5g')
         self.assertEqual(release_config.package_name('y2s'), 'y2s')
         self.assertEqual(release_config.package_name('y2slte'), 'y2s')
 

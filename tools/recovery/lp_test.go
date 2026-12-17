@@ -3,7 +3,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -110,6 +112,53 @@ func TestProfileFromRealHeadMatchesGeneratedFallback(t *testing.T) {
 	}
 }
 
+// JESVI_X1S_SUPER_HEAD points at the private x1s stock super head extracted
+// from its sparse AP image. CI skips this hardware-input check when unavailable.
+func TestX1SStockSuperHeadMatchesRestoreProfile(t *testing.T) {
+	path := os.Getenv("JESVI_X1S_SUPER_HEAD")
+	if path == "" {
+		t.Skip("set JESVI_X1S_SUPER_HEAD to the x1s stock super head")
+	}
+	raw, e := os.ReadFile(path)
+	if e != nil || len(raw) < lpRegion {
+		t.Fatal("x1s super head unreadable", e)
+	}
+	var profile struct {
+		AndroidSuper AndroidSuper `json:"android_super"`
+	}
+	data, e := os.ReadFile("../../devices/exynos990/x1s/android.json")
+	if e != nil {
+		t.Fatal("x1s stock restore profile unreadable", e)
+	}
+	if e = json.Unmarshal(data, &profile); e != nil {
+		t.Fatal("x1s stock restore profile invalid", e)
+	}
+	real, e := parseLP(raw[:lpRegion])
+	if e != nil {
+		t.Fatal(e)
+	}
+	if real.MaxSize != profile.AndroidSuper.MetadataMaxSize || real.Slots != profile.AndroidSuper.MetadataSlots ||
+		real.BlockSize != profile.AndroidSuper.LogicalBlockSize || real.Devices[0].Alignment != profile.AndroidSuper.Alignment ||
+		real.Devices[0].FirstSector != profile.AndroidSuper.FirstLogicalSector || len(real.Groups) != len(profile.AndroidSuper.Groups)+1 {
+		t.Fatalf("stock geometry differs from x1s restore profile: metadata=%d/%d/%d device=%+v groups=%+v",
+			real.MaxSize, real.Slots, real.BlockSize, real.Devices[0], real.Groups)
+	}
+	for i, group := range profile.AndroidSuper.Groups {
+		got := real.Groups[i+1]
+		if got.Name != group.Name || got.Max != group.MaxSize {
+			t.Fatalf("stock group %d differs from x1s restore profile: got=%+v want=%+v", i, got, group)
+		}
+	}
+	empty, e := real.emptied().encode()
+	if e != nil {
+		t.Fatal(e)
+	}
+	fallback, e := profile.AndroidSuper.metadata(int64(real.Devices[0].Size)).encode()
+	if e != nil || !bytes.Equal(empty[lpReserved:], fallback[lpReserved:]) {
+		t.Fatal("x1s profile fallback differs from its stock super metadata", e)
+	}
+}
+
 func TestConfigRejectsUnsafeProfiles(t *testing.T) {
 	ok := testConfig()
 	ok.Files = map[string]Image{"a": {}, "b": {}, "c": {}}
@@ -143,6 +192,55 @@ func TestConfigRejectsUnsafeProfiles(t *testing.T) {
 	r.Action, r.Mode = "restore", "restore"
 	if e := checkConfig(r); e != nil {
 		t.Fatal(e)
+	}
+}
+
+func TestConfigRejectsProtectedPartitionDestinations(t *testing.T) {
+	for _, protected := range []string{"sboot", "sboot2", "blcmd", "efs", "sec_efs", "cpefs", "nv_data", "radio", "modem", "cp_debug", "nad_refer", "bootloader"} {
+		c := testConfig()
+		c.Files = map[string]Image{"a": {}, "b": {}, "c": {}}
+		c.KitBytes = 1
+		delete(c.Partitions, "boot")
+		c.Partitions[protected] = 61865984
+		if err := checkConfig(c); err == nil || !strings.Contains(err.Error(), "protected/unknown partition destination") {
+			t.Errorf("%s destination was not explicitly rejected: %v", protected, err)
+		}
+	}
+}
+
+func TestConfigRejectsUnsupportedNonCriticalPartitionDestinations(t *testing.T) {
+	for _, unsupported := range []string{"param", "dtbo", "vbmeta", "vbmeta_samsung", "metadata", "uh"} {
+		c := testConfig()
+		c.Files = map[string]Image{"a": {}, "b": {}, "c": {}}
+		c.KitBytes = 1
+		delete(c.Partitions, "boot")
+		c.Partitions[unsupported] = 61865984
+		if err := checkConfig(c); err == nil || !strings.Contains(err.Error(), "protected/unknown partition destination") {
+			t.Errorf("unsupported %s destination was accepted: %v", unsupported, err)
+		}
+	}
+}
+
+func TestX1SFreshInstallUsesMeasuredSystemWindowAndRuntimeDestinations(t *testing.T) {
+	c := testConfig()
+	c.Device, c.Mode = "x1s", "fresh"
+	c.Models, c.Bootloaders, c.Products = []string{"SM-G981B"}, []string{"G981BXXSNHYB1"}, []string{"x1s"}
+	c.SystemMaxBytes = x1sSystemMax
+	c.AndroidSuper = AndroidSuper{MetadataMaxSize: 65536, MetadataSlots: 2, LogicalBlockSize: 4096,
+		Alignment: 1048576, FirstLogicalSector: 2048,
+		Groups: []AndroidGroup{{"group_basic", 9432989696}}}
+	c.Files = map[string]Image{"boot.img": {}, "recovery.img": {}, "system.apfs": {}}
+	c.KitBytes = 1
+	if err := checkConfig(c); err != nil {
+		t.Fatalf("x1s boot/recovery/super/userdata destinations rejected: %v", err)
+	}
+	c.Mode = "update"
+	if err := checkConfig(c); err == nil {
+		t.Fatal("x1s TWRP update accepted; TWRP is first-install only")
+	}
+	c.Mode, c.SystemMaxBytes = "fresh", x1sSystemMax+4096
+	if err := checkConfig(c); err == nil {
+		t.Fatal("x1s system window beyond measured stock geometry accepted")
 	}
 }
 

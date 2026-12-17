@@ -54,15 +54,15 @@ func regionalIdentity(c Config, model, firmware string) bool {
 }
 
 // One board, two modems (like ExtremeROM's x1s and y2s targets): the S20 LTE/5G and
-// S20+ LTE/5G share everything but the modem and RAM. A package built for one model
-// accepts its sibling; openRecovery still requires every partition to have the exact measured size.
+// S20+ LTE/5G are sibling pairs. A package can recognize its sibling for a read-only
+// preflight, but that does not qualify the sibling for writes.
 func siblingPair(qualified, actual string) bool {
 	return (qualified == "G980" && actual == "G981") || (qualified == "G981" && actual == "G980") ||
 		(qualified == "G986" && actual == "G985") || (qualified == "G985" && actual == "G986")
 }
 
 // siblingOnly reports a phone accepted only as the sibling of a qualified model
-// (no exact or regional match of its own model prefix): the installer warns that it is untested.
+// (no exact or regional match of its own model prefix): the installer must remain read-only.
 func siblingOnly(c Config, model string) bool {
 	actual := regionalModel.FindStringSubmatch(model)
 	if actual == nil || hasModel(c.Models, model) {
@@ -82,6 +82,13 @@ func siblingOnly(c Config, model string) bool {
 		}
 	}
 	return sibling
+}
+
+// writesAllowedForModel lets a board-family ZIP preflight an LTE/5G sibling,
+// but only the exact model the package was measured against may write. A
+// separately measured profile for the sibling is not classified as siblingOnly.
+func writesAllowedForModel(c Config, model string) bool {
+	return c.AllowWrites && !siblingOnly(c, model)
 }
 
 // recoveryModel is the hardware model recovery reports (bootloader's em.model first).

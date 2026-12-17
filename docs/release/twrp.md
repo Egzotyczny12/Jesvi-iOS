@@ -1,10 +1,11 @@
 # Experimental TWRP ZIP
 
 A native TWRP `update-binary` installer is implemented for the measured **SM-G980F,
-8 GB / 128 GB, bootloader G980FXXSNHYB7** profile. It is tested with independent
-file-backed partitions and has **not been run on the phone**. Its manifest remains
-`installer_validated: false`. A controlled hardware trial and rescue tests are
-required before an end-user release.
+8 GB / 128 GB, bootloader G980FXXSNHYB7** profile. The **SM-G981B x1s** profile is
+a separate development target with measured geometry and owner-reported UEFI
+memory PASS. Its XNU boot and installer have not been run on the phone. The
+manifest remains `installer_validated: false`; first install is destructive and
+needs direct hardware trial and rescue testing.
 
 ## Does it repartition the phone?
 

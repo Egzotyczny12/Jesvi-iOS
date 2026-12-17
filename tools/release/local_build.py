@@ -11,9 +11,8 @@ from cache import digest
 from manage import ROOT, doctor
 from extraction import verify as verify_extraction
 
-BOARD_INPUTS = ('inputs/x1slte/Mu-x1slte.img', 'inputs/x1slte/boot-dtb.img',
-                'inputs/tools/avbtool.py', 'inputs/tools/testkey_rsa4096.pem',
-                'inputs/toolchain.json', 'userland/hfs-kit.bin')
+COMMON_BOARD_INPUTS = ('inputs/tools/avbtool.py', 'inputs/tools/testkey_rsa4096.pem',
+                       'inputs/toolchain.json', 'userland/hfs-kit.bin')
 
 def preflight(output, device='x1slte'):
     from private_inputs import Y2S_BOARD_INPUTS
@@ -24,7 +23,14 @@ def preflight(output, device='x1slte'):
         if shutil.which(tool) is None:
             errors.append('missing tool: ' + tool)
     from manage import Y2S_FAMILY
-    for name in BOARD_INPUTS + (Y2S_BOARD_INPUTS if device in Y2S_FAMILY else ()):
+    board_inputs = COMMON_BOARD_INPUTS
+    if device == 'x1slte':
+        board_inputs += ('inputs/x1slte/Mu-x1slte.img', 'inputs/x1slte/boot-dtb.img')
+    elif device == 'x1s':
+        board_inputs += ('inputs/x1s/boot-dtb.img',)
+    elif device in Y2S_FAMILY:
+        board_inputs += Y2S_BOARD_INPUTS
+    for name in board_inputs:
         p = ROOT / name
         if p.is_symlink() or not p.is_file():
             errors.append('provision reviewed board/tool input: ' + name)

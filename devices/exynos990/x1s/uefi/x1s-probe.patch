@@ -1,0 +1,50 @@
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c
+index 077ebd92..4fb20ee9 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c
++++ b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c
+@@ -22,6 +22,7 @@
+ #include <Configuration/BootDevices.h>
+ 
+ #include "BootManager.h"
++#include "X1SMemoryProbe.h"
+ 
+ //
+ // Global Variables
+@@ -210,6 +211,9 @@ PlatformBootManagerUnableToBoot ()
+   // Execute Secondary Unable To Boot
+   DeviceBootManagerUnableToBoot ();
+ 
++  // x1s bring-up: reserve measured modem RAM, probe staging, and show GetMemoryMap.
++  X1SMemoryProbeMain ();
++
+   // Display No Boot OS Logo
+   Status = DisplayBootGraphic (BG_NO_BOOT_OS);
+   if (EFI_ERROR (Status)) {
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf
+index 69d5da2a..a1e05ab9 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf
++++ b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf
+@@ -14,6 +14,7 @@
+ 
+ [Sources]
+   BootManager.c
++  X1SMemoryProbe.c
+   KeyCallback.c
+ 
+ [Packages]
+@@ -27,6 +28,7 @@
+ [LibraryClasses]
+   PcdLib
+   DebugLib
++  DxeServicesTableLib
+   AcpiTableUpdateLib
+   DeviceBootManagerLib
+   UefiRuntimeServicesTableLib
+@@ -37,6 +39,7 @@
+   BootGraphicsLib
+   DevicePathLib
+   PrintLib
++  UefiLib
+ 
+ [Pcd]
+   gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut

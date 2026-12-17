@@ -1,0 +1,10 @@
+#ifndef X1S_PRODUCTION_LOADER_H
+#define X1S_PRODUCTION_LOADER_H
+
+VOID
+EFIAPI
+X1SLoaderMain (
+  VOID
+  );
+
+#endif

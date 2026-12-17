@@ -2,6 +2,7 @@
 #define _DEFAULT_SOURCE
 #define LIVE_SPI_TEST 1
 #include <assert.h>
+#include <sys/time.h>
 #define LIVE_MODEM_TEST 1
 #define nanosleep modem_test_sleep
 #include "../live-modem.c"

@@ -11,11 +11,13 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPERIMENTAL_KERNEL_TARGETS = ('y2s', 'z3s')
+EXPERIMENTAL_KERNEL_TARGETS = ('x1s', 'y2s', 'z3s')
 # Boards built on the S20+ (y2s) image path: the y2s kernel, Mu-y2s UEFI and stock DTBH,
 # with their own board config, boot line and TWRP ZIP. First-install ZIPs only.
 Y2S_FAMILY = ('y2s', 'z3s')
-IMAGE_TARGETS = ('x1slte',) + Y2S_FAMILY
+X1S_FAMILY = ('x1s',)
+FIRST_INSTALL_FAMILY = Y2S_FAMILY + X1S_FAMILY
+IMAGE_TARGETS = ('x1slte',) + Y2S_FAMILY + X1S_FAMILY
 
 
 def profile(name):
@@ -108,11 +110,18 @@ def doctor(device, images=False, experimental_kernel=False):
     if ' ' in str(ROOT):
         problems.append('XNU makefiles require a checkout path without spaces')
     if images:
-        for p in ('sysimage/rootfs', 'sysimage/cryptex', 'sysimage/cryptex-app',
-                  'sysimage/system.manifest', 'sysimage/20F66__iPhone10,3_6/dyld_shared_cache_arm64',
-                  'inputs/x1slte/Mu-x1slte.img', 'inputs/x1slte/boot-dtb.img',
-                  'inputs/tools/avbtool.py', 'inputs/tools/testkey_rsa4096.pem',
-                  'inputs/toolchain.json', 'inputs/private-inputs.lock.json'):
+        required = ['sysimage/rootfs', 'sysimage/cryptex', 'sysimage/cryptex-app',
+                    'sysimage/system.manifest', 'sysimage/20F66__iPhone10,3_6/dyld_shared_cache_arm64',
+                    'inputs/tools/avbtool.py', 'inputs/tools/testkey_rsa4096.pem',
+                    'inputs/toolchain.json', 'inputs/private-inputs.lock.json']
+        if device == 'x1slte':
+            required += ['inputs/x1slte/Mu-x1slte.img', 'inputs/x1slte/boot-dtb.img']
+        elif device == 'x1s':
+            required += ['inputs/x1s/boot-dtb.img']
+        elif device in Y2S_FAMILY:
+            from private_inputs import Y2S_BOARD_INPUTS
+            required += list(Y2S_BOARD_INPUTS)
+        for p in required:
             if not (ROOT / p).exists():
                 problems.append(f'missing private/local input: {p}')
         for p in ('ssh', 'apps', 'common/devices/x1slte.local.conf', 'fw-wifi/network'):
@@ -209,7 +218,7 @@ def main():
         if not 1 <= a.jobs <= 64:
             raise ValueError('jobs must be 1..64')
         if experimental_kernel and a.device not in EXPERIMENTAL_KERNEL_TARGETS:
-            raise ValueError('--experimental requires --device y2s or z3s')
+            raise ValueError('--experimental requires --device x1s, y2s or z3s')
         if not experimental_kernel and a.device != 'x1slte':
             raise ValueError('use --experimental for y2s or z3s kernel bring-up')
     problems = doctor(a.device, images=a.command == 'images' or getattr(a, 'images', False),
@@ -237,12 +246,13 @@ def main():
         userdata = profile(a.device)['partitions']['userdata']
         data = targets.data_bytes(userdata)
         hfs_kit(targets.kit_path(ROOT, data, userdata), data)
-        if a.device in Y2S_FAMILY:
+        if a.device in FIRST_INSTALL_FAMILY:
             if data != userdata:
                 raise ValueError(f'{a.device} requires IOS_DATA_GB=all for the current loader')
+        if a.device in Y2S_FAMILY:
             if any(not (ROOT / path).is_file() for path in Y2S_BOARD_INPUTS):
                 raise ValueError('missing y2s Mu image or stock DTBH')
-        else:
+        elif a.device != 'x1s':
             touchid_inputs()
         env = dict(os.environ, SHARE='1', REST='1', IOS_INPUT_DIR='../sysimage', REQUIRE_SOURCE='1', JESVI_TARGET=a.device)
         env['HACKIOS_IMAGE_CACHE'] = str(Path(env.get('HACKIOS_IMAGE_CACHE', ROOT / '.cache/private-images')).resolve())
@@ -258,6 +268,11 @@ def main():
                 raise ValueError(f'image builder produced no {name}')
         run('./build.sh', 'identity', env=env)
         run('python3', 'tools/release/loader_font.py', env=env)
+        if a.device == 'x1s':
+            run('bash', 'tools/x1s/build-uefi.sh')
+            run('bash', 'tools/x1s/build-image.sh', env=dict(env, BOARD='x1s'))
+            verify()
+            return 0
         if a.device in Y2S_FAMILY:
             run('python3', '-I', 'tools/bootlogo/mkbootlogo.py', env=env)
             run('bash', 'tools/y2s/build-image.sh', env=dict(env, UEFI=Y2S_BOARD_INPUTS[0], BOARD=a.device))
