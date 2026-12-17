@@ -24,9 +24,9 @@ on:
         type: boolean
         default: false
       runner:
-        description: x1s uses GitHub macos-latest; other targets use macOS 15, macOS 26, or a provisioned private Mac
+        description: x1s defaults to macos-latest; choose macos-15 if arm64 capacity is constrained; macos-26 and private Mac are also available
         type: choice
-        options: [hosted, macos-26, self-hosted]
+        options: [hosted, macos-15, macos-26, self-hosted]
         default: hosted
       mode:
         description: Install mode (fresh erases userdata; update requires existing iOS data)
@@ -138,7 +138,7 @@ jobs:
     uses: ./.github/workflows/y2s-firmware.yml
     # The encrypted board-input handoff key lives in the private-images environment.
     secrets: inherit
-  # G980F keeps its current path; G981B builds a clean, probe-free Mu-x1s on macos-latest.
+  # G980F keeps its current path; G981B builds a clean, probe-free Mu-x1s.
   build-s20:
     name: Build Galaxy S20 LTE
     needs: configuration
@@ -433,7 +433,7 @@ jobs:
       matrix:
         target: [x1s]
     environment: private-images
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted", "macOS", "exynos990-private"]') || 'macos-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted", "macOS", "exynos990-private"]') || (inputs.runner == 'macos-26' && 'macos-26' || (inputs.runner == 'macos-15' && 'macos-15' || 'macos-latest')) }}
     timeout-minutes: 360
     env: *phone-env
     steps: *phone-steps
