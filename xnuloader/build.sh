@@ -3,22 +3,25 @@
 set -e
 cd "$(dirname "$0")"
 
-# On macOS the system clang cannot target a PE/COFF AArch64 image, and LLVM 23 no longer
-# bundles the linker: Homebrew LLVM provides clang, the separate `lld` formula provides
-# lld-link. On Linux clang/lld-link are used as they are.
-#   brew install llvm lld
+# On macOS the system clang cannot target a PE/COFF AArch64 image. Use the hosted
+# MacPorts LLVM toolchain when provided, otherwise Homebrew LLVM plus its lld formula.
 CC=${CC:-}
 LD=${LD:-}
 if [ "$(uname -s)" = Darwin ]; then
-	LLVM=$(brew --prefix llvm 2>/dev/null || true)
-	if [ -z "$CC" ] && [ -x "$LLVM/bin/clang" ]; then
-		CC="$LLVM/bin/clang"
-	fi
-	if [ -z "$LD" ]; then
-		if [ -x "$(brew --prefix lld 2>/dev/null)/bin/lld-link" ]; then
-			LD="$(brew --prefix lld)/bin/lld-link"
-		else
-			LD=lld-link
+	if [ -n "${HACKIOS_LLVM_BIN:-}" ] && [ -x "$HACKIOS_LLVM_BIN/clang" ] && [ -x "$HACKIOS_LLVM_BIN/lld-link" ]; then
+		[ -n "$CC" ] || CC="$HACKIOS_LLVM_BIN/clang"
+		[ -n "$LD" ] || LD="$HACKIOS_LLVM_BIN/lld-link"
+	elif command -v brew >/dev/null 2>&1; then
+		LLVM=$(brew --prefix llvm 2>/dev/null || true)
+		if [ -z "$CC" ] && [ -x "$LLVM/bin/clang" ]; then
+			CC="$LLVM/bin/clang"
+		fi
+		if [ -z "$LD" ]; then
+			if [ -x "$(brew --prefix lld 2>/dev/null)/bin/lld-link" ]; then
+				LD="$(brew --prefix lld)/bin/lld-link"
+			else
+				LD=lld-link
+			fi
 		fi
 	fi
 fi

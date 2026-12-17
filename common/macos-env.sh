@@ -1,8 +1,8 @@
-# macOS host environment for the HackiOS build (build natively on Apple silicon, no Linux).
+# macOS host environment for the HackiOS build (build natively on macOS, no Linux).
 #
 # The project's shell is written for GNU userland (readlink -f, stat -c, nproc, cp -rs,
-# gtar --wildcards, sed -i). On macOS that comes from Homebrew coreutils/gnu-tar/gnu-sed,
-# whose "gnubin" directories place the GNU tools first on PATH under their usual names.
+# gtar --wildcards, sed -i). On macOS that comes from Homebrew or MacPorts GNU tools,
+# whose "gnubin" directories place GNU tools first on PATH under their usual names.
 # This file only sets PATH; it is sourced by xnu/xnu-env.sh and common/lib.sh, and can also be
 # sourced from your shell profile so `xl`, `qemu/*.sh`, `userland/build.sh` etc. all see it.
 #
@@ -24,20 +24,31 @@ fi
 [ -z "$_hackios_self" ] && _hackios_self="$0"
 _hackios_root=$(cd "$(dirname "$_hackios_self")/.." 2>/dev/null && pwd)
 
-_brew=$(command -v brew 2>/dev/null || echo /opt/homebrew/bin/brew)
-if [ -x "$_brew" ]; then
-	_brewp=$("$_brew" --prefix)
-	for _d in coreutils findutils gnu-tar gnu-sed; do
-		[ -d "$_brewp/opt/$_d/libexec/gnubin" ] && PATH="$_brewp/opt/$_d/libexec/gnubin:$PATH"
-	done
-	# XNU's parsers want a modern bison; the system one is 2.3
-	if [ -x "$_brewp/opt/bison/bin/bison" ]; then
-		export HOST_BISON="$_brewp/opt/bison/bin/bison"
-		PATH="$_brewp/opt/bison/bin:$PATH"
+_macports=${MACPORTS_PREFIX:-/opt/local}
+if [ -n "${HACKIOS_MACPORTS:-}" ] && [ -x "$_macports/bin/port" ]; then
+	[ -d "$_macports/libexec/gnubin" ] && PATH="$_macports/libexec/gnubin:$PATH"
+	PATH="$_macports/bin:$_macports/sbin:$PATH"
+	if [ -x "$_macports/bin/bison" ]; then
+		export HOST_BISON="$_macports/bin/bison"
 	fi
-	unset _d _brewp
+	[ -z "${HACKIOS_LLVM_BIN:-}" ] || PATH="$HACKIOS_LLVM_BIN:$PATH"
+else
+	_brew=$(command -v brew 2>/dev/null || echo /opt/homebrew/bin/brew)
+	if [ -x "$_brew" ]; then
+		_brewp=$("$_brew" --prefix)
+		for _d in coreutils findutils gnu-tar gnu-sed; do
+			[ -d "$_brewp/opt/$_d/libexec/gnubin" ] && PATH="$_brewp/opt/$_d/libexec/gnubin:$PATH"
+		done
+		# XNU's parsers want a modern bison; the system one is 2.3
+		if [ -x "$_brewp/opt/bison/bin/bison" ]; then
+			export HOST_BISON="$_brewp/opt/bison/bin/bison"
+			PATH="$_brewp/opt/bison/bin:$PATH"
+		fi
+		unset _d _brewp
+	fi
+	unset _brew
 fi
-unset _brew
+unset _macports
 
 # The shims macOS still needs (xcrun for the SDK overlay, iig for DriverKit); xnu-deps/
 # setup.sh fills the directory with xnu-clang and friends.

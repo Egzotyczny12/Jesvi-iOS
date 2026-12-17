@@ -88,8 +88,8 @@ if [ ! -x venv/bin/python3 ]; then
 	venv/bin/pip -q install mako pyyaml packaging meson ninja
 fi
 export PATH=$B/venv/bin:$PATH
-# (macOS: llvm-ar, llvm-ranlib and llvm-strip are Homebrew's LLVM's)
-[ "$(uname -s)" != Darwin ] || ! command -v brew >/dev/null || export PATH=$PATH:$(brew --prefix llvm)/bin
+# (macOS: llvm-ar, llvm-ranlib and llvm-strip are from the selected host LLVM toolchain)
+[ "$(uname -s)" != Darwin ] || [ -n "${HACKIOS_MACPORTS:-}" ] || ! command -v brew >/dev/null || export PATH=$PATH:$(brew --prefix llvm)/bin
 
 # the compiler is the kernel's wrapper: it names the target (arm64-apple-ios) and the linker (ld64)
 cat > cross.ini <<INI

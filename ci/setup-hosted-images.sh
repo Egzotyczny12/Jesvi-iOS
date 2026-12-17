@@ -18,15 +18,68 @@ sim = Path('/Library/Developer/CoreSimulator')
 if sim.is_dir():
     subprocess.run(['sudo', 'rm', '-rf', str(sim)], check=True)
 PY
-brew install coreutils gnu-tar gnu-sed findutils bison m4 sevenzip llvm lld ldid nasm acpica \
-  ninja meson cmake pkg-config autoconf automake libtool zstd age
-brew install blacktop/tap/ipsw
-export PATH="$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$PATH"
+mkdir -p "$RUNNER_TEMP/image-tools"
+
+if [[ $(uname -m) == x86_64 ]]; then
+    # Homebrew no longer publishes Intel bottles for these tools. Install a pinned,
+    # checksum-verified MacPorts base, then forbid source builds before syncing ports.
+    [[ $(sw_vers -productVersion) == 15.* ]] || {
+        echo 'The Intel hosted image expects macOS 15 (Sequoia) for its pinned MacPorts installer.' >&2
+        exit 1
+    }
+    MACPORTS_VERSION=2.12.7
+    MACPORTS_PKG="$RUNNER_TEMP/MacPorts-${MACPORTS_VERSION}-15-Sequoia.pkg"
+    MACPORTS_SHA256=87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63
+    curl --fail --location --retry 5 --retry-all-errors --max-time 180 \
+      "https://github.com/macports/macports-base/releases/download/v${MACPORTS_VERSION}/MacPorts-${MACPORTS_VERSION}-15-Sequoia.pkg" \
+      --output "$MACPORTS_PKG"
+    printf '%s  %s\n' "$MACPORTS_SHA256" "$MACPORTS_PKG" | shasum -a 256 --check -
+    sudo installer -pkg "$MACPORTS_PKG" -target /
+
+    MACPORTS_CONF=/opt/local/etc/macports/macports.conf
+    if ! sudo grep -Eq '^[[:space:]]*buildfromsource[[:space:]]+never([[:space:]]|$)' "$MACPORTS_CONF"; then
+        printf '\nbuildfromsource never\n' | sudo tee -a "$MACPORTS_CONF" >/dev/null
+    fi
+    sudo /opt/local/bin/port selfupdate
+    # `never` makes MacPorts fail if any requested port or dependency lacks an archive.
+    # clang-23 supplies clang, LLVM tools, and lld-link from one compatible toolchain.
+    sudo /opt/local/bin/port install coreutils gnutar gsed findutils bison m4 7zip llvm-23 clang-23 \
+      ldid nasm acpica ninja meson cmake pkgconfig autoconf automake libtool zstd age ipsw || {
+        echo '::error::A required MacPorts binary archive was unavailable; source builds are disabled.' >&2
+        exit 1
+    }
+
+    LLVM_BIN=/opt/local/libexec/llvm-23/bin
+    for tool in clang clang++ lld-link llvm-ar llvm-ranlib llvm-strip llvm-nm llvm-size; do
+        [[ -x "$LLVM_BIN/$tool" ]] || {
+            echo "::error::MacPorts LLVM tool is missing from $LLVM_BIN: $tool" >&2
+            exit 1
+        }
+        ln -sfn "$LLVM_BIN/$tool" "$RUNNER_TEMP/image-tools/$tool"
+    done
+    export HACKIOS_MACPORTS=1 HACKIOS_LLVM_BIN="$LLVM_BIN"
+    export PATH="$RUNNER_TEMP/image-tools:$LLVM_BIN:/opt/local/libexec/gnubin:/opt/local/bin:/opt/local/sbin:$PATH"
+    printf '%s\n' "$RUNNER_TEMP/image-tools" "$LLVM_BIN" /opt/local/libexec/gnubin /opt/local/bin /opt/local/sbin >> "$GITHUB_PATH"
+    printf 'HACKIOS_MACPORTS=1\nHACKIOS_LLVM_BIN=%s\n' "$LLVM_BIN" >> "$GITHUB_ENV"
+elif [[ $(uname -m) == arm64 ]]; then
+    # Keep the existing Apple Silicon toolchain available for hosted runners that use it.
+    brew install coreutils gnu-tar gnu-sed findutils bison m4 sevenzip llvm lld ldid nasm acpica \
+      ninja meson cmake pkg-config autoconf automake libtool zstd age
+    brew install blacktop/tap/ipsw
+    export PATH="$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$PATH"
+    printf '%s\n' "$(brew --prefix llvm)/bin" "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+else
+    echo "Unsupported hosted macOS architecture: $(uname -m)" >&2
+    exit 1
+fi
 set +u
 source common/macos-env.sh
 set -u
-mkdir -p "$RUNNER_TEMP/image-tools"
-if ! command -v 7z >/dev/null; then ln -s "$(command -v 7zz)" "$RUNNER_TEMP/image-tools/7z"; fi
+if [[ ${HACKIOS_MACPORTS:-} == 1 ]]; then
+    ln -sfn "$(command -v 7zz)" "$RUNNER_TEMP/image-tools/7z"
+elif ! command -v 7z >/dev/null; then
+    ln -s "$(command -v 7zz)" "$RUNNER_TEMP/image-tools/7z"
+fi
 export PATH="$RUNNER_TEMP/image-tools:$PATH"
 python3 -m venv "$RUNNER_TEMP/image-python"
 "$RUNNER_TEMP/image-python/bin/pip" install capstone==5.0.7 cryptography lz4 pyelftools

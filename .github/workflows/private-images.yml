@@ -24,7 +24,7 @@ on:
         type: boolean
         default: false
       runner:
-        description: x1s uses Apple Silicon macos-latest; other targets use macOS 15, macOS 26, or a provisioned private Mac
+        description: x1s uses Intel macOS 15; other targets use macOS 15, macOS 26, or a provisioned private Mac
         type: choice
         options: [hosted, macos-26, self-hosted]
         default: hosted
@@ -424,7 +424,7 @@ jobs:
     timeout-minutes: 360
     env: *phone-env
     steps: *phone-steps
-  # G981B uses Apple Silicon because Homebrew has no bottles for several Intel dependencies.
+  # G981B uses Intel macOS with binary-only MacPorts provisioning (no Homebrew source builds).
   build-x1s:
     name: Build Galaxy S20 5G (x1s)
     needs: configuration
@@ -434,7 +434,7 @@ jobs:
       matrix:
         target: [x1s]
     environment: private-images
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 360
     env: *phone-env
     steps: *phone-steps
