@@ -11,6 +11,10 @@ import (
 
 type linuxDevice struct{ sibling bool }
 
+// Device properties are unavailable on host platforms; this keeps the shared
+// installer state machine compilable while every host backend remains read-only.
+func prop(string) string { return "" }
+
 func openRecovery(Config, *os.File, func(string)) (*linuxDevice, error) {
 	return nil, errors.New("device installation requires Linux arm64 TWRP")
 }
