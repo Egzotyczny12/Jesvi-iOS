@@ -3,14 +3,23 @@
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = '08427148f2f344615b0106922aefdfaea6f1269c'
+NASM_PACKAGE_URL = (
+    'https://pkgs.dev.azure.com/projectmu/622a787f-4403-4c43-b89f-e6634fa4b4a3/'
+    '_packaging/d63724fd-115e-4847-b165-b57320974fce/nuget/v3/flat2/'
+    'mu_nasm/20016.1.1/mu_nasm.20016.1.1.nupkg'
+)
+NASM_PACKAGE_SHA256 = '534b21331f70f13c14c03e08bc29968fbe4c5b1219bbcf4b777c4ff158b9e584'
 OVERLAY = ROOT / 'devices/exynos990/x1s/uefi'
 BOOT_DTBH = ROOT / 'inputs/x1s/boot-dtb.img'
 OUTPUT = ROOT / 'out/x1s/Mu-x1s.img'
@@ -40,6 +49,70 @@ def check_dtbh():
     size, offset = struct.unpack_from('>II', data, entries_off)
     if offset + size > total or data[offset:offset + 4] != bytes.fromhex('d00dfeed'):
         raise ValueError('stock x1s DTBH contains no complete FDT')
+
+
+def _prepare_intel_macos_tools(mu, python, env):
+    """Use Mu's source BaseTools and pinned NASM on macOS x86_64.
+
+    The pinned Mu checkout has no Mu-Basetools macOS package. Its NASM NuGet
+    package does contain the required MacOs-x86-64 binary, but Stuart normally
+    needs Mono just to download and unpack that package. Fetching the pinned
+    package directly avoids that runtime dependency while retaining NASM 2.16.
+    """
+    if sys.platform != 'darwin' or platform.machine().lower() not in ('x86_64', 'amd64'):
+        return env
+
+    base_tools = mu / 'Mu_Basecore/BaseTools'
+    c_tools = base_tools / 'Source/C'
+    wrappers = base_tools / 'BinWrappers/PosixLike'
+    host_tools = mu / '.x1s-host-tools'
+    package = host_tools / 'mu_nasm.20016.1.1.nupkg'
+    host_tools.mkdir(parents=True, exist_ok=True)
+
+    # The normal shallow Mu checkout does not recurse into Mu_Basecore's
+    # submodules; the BaseTools source build needs its pinned Brotli sources.
+    run(['git', 'submodule', 'update', '--init', '--depth', '1', '--',
+         'BaseTools/Source/C/BrotliCompress/brotli'], cwd=mu / 'Mu_Basecore')
+
+    with urllib.request.urlopen(NASM_PACKAGE_URL, timeout=90) as response:
+        package.write_bytes(response.read())
+    if digest(package) != NASM_PACKAGE_SHA256:
+        raise ValueError('pinned Mu NASM NuGet package SHA-256 mismatch')
+
+    with zipfile.ZipFile(package) as archive:
+        for name in ('mu_nasm/MacOs-x86-64/nasm', 'mu_nasm/MacOs-x86-64/ndisasm'):
+            target = host_tools / Path(name).name
+            target.write_bytes(archive.read(name))
+            target.chmod(0o755)
+    if not (host_tools / 'nasm').is_file():
+        raise ValueError('pinned Mu NASM package has no MacOs-x86-64/nasm')
+
+    # Stuart's external dependency metadata rejects macOS x86_64 for both
+    # artifacts. Build the checked-out BaseTools C sources locally, and put the
+    # exact Mu NASM binary on PATH. The checkout is disposable and pinned.
+    for descriptor in (
+        base_tools / 'Bin/basetoolsbin_ext_dep.yaml',
+        base_tools / 'Bin/nasm_ext_dep.yaml',
+    ):
+        descriptor.unlink(missing_ok=True)
+
+    command = shutil.which('make', path=env.get('PATH'))
+    if not command:
+        raise ValueError('make is required to compile Mu BaseTools on Intel macOS')
+    run([command, '-C', str(c_tools), '-j', str(os.cpu_count() or 2),
+         f'PYTHON_COMMAND={python}'], cwd=mu, env=env)
+
+    built_tools = c_tools / 'bin'
+    if not (built_tools / 'GenFv').is_file() or not (built_tools / 'GenFw').is_file():
+        raise ValueError('Mu BaseTools source build did not produce GenFv and GenFw')
+
+    env = dict(env)
+    env['EDK_TOOLS_PATH'] = str(base_tools)
+    env['EDK_TOOLS_BIN'] = str(built_tools)
+    env['NASM_PREFIX'] = str(host_tools) + os.sep
+    env['PATH'] = os.pathsep.join((str(host_tools), str(wrappers), str(built_tools), env.get('PATH', '')))
+    print('Prepared x86_64 Mu host tools from pinned sources and NASM 2.16')
+    return env
 
 
 def build(mu_source=None):
@@ -92,6 +165,7 @@ def _build_source(mu):
     env = dict(os.environ)
     env['PATH'] = str(venv / 'bin') + os.pathsep + env.get('PATH', '')
     env.setdefault('CLANGPDB_AARCH64_PREFIX', 'aarch64-linux-gnu-')
+    env = _prepare_intel_macos_tools(mu, python, env)
     run([str(python), 'build_uefi.py', '-d', 'x1s', '-r', 'RELEASE'], cwd=mu, env=env)
     image = mu / 'Mu-x1s.img'
     if not image.is_file():
