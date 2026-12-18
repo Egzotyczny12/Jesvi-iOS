@@ -51,15 +51,16 @@ def check_dtbh():
         raise ValueError('stock x1s DTBH contains no complete FDT')
 
 
-def _prepare_intel_macos_tools(mu, python, env):
-    """Use Mu's source BaseTools and pinned NASM on macOS x86_64.
+def _prepare_macos_tools(mu, python, env):
+    """Use Mu's source BaseTools and pinned NASM on macOS hosts.
 
     The pinned Mu checkout has no Mu-Basetools macOS package. Its NASM NuGet
-    package does contain the required MacOs-x86-64 binary, but Stuart normally
-    needs Mono just to download and unpack that package. Fetching the pinned
-    package directly avoids that runtime dependency while retaining NASM 2.16.
+    package contains the required MacOs-x86-64 binary, but Stuart normally
+    needs Mono just to download and unpack it. Fetch the pinned package directly
+    and use Rosetta on Apple Silicon, retaining Mu's NASM 2.16 on both hosts.
     """
-    if sys.platform != 'darwin' or platform.machine().lower() not in ('x86_64', 'amd64'):
+    machine = platform.machine().lower()
+    if sys.platform != 'darwin' or machine not in ('x86_64', 'amd64', 'arm64', 'aarch64'):
         return env
 
     base_tools = mu / 'Mu_Basecore/BaseTools'
@@ -84,12 +85,27 @@ def _prepare_intel_macos_tools(mu, python, env):
             target = host_tools / Path(name).name
             target.write_bytes(archive.read(name))
             target.chmod(0o755)
-    if not (host_tools / 'nasm').is_file():
+    nasm = host_tools / 'nasm'
+    if not nasm.is_file():
         raise ValueError('pinned Mu NASM package has no MacOs-x86-64/nasm')
 
-    # Stuart's external dependency metadata rejects macOS x86_64 for both
-    # artifacts. Build the checked-out BaseTools C sources locally, and put the
-    # exact Mu NASM binary on PATH. The checkout is disposable and pinned.
+    nasm_command = [str(nasm), '-v']
+    if machine in ('arm64', 'aarch64'):
+        arch = shutil.which('arch', path=env.get('PATH'))
+        if not arch:
+            raise ValueError('arch is required to run Mu NASM through Rosetta on Apple Silicon')
+        nasm_command = [arch, '-x86_64', str(nasm), '-v']
+    nasm_check = subprocess.run(nasm_command, env=env, text=True, capture_output=True)
+    if nasm_check.returncode and machine in ('arm64', 'aarch64'):
+        run(['sudo', 'softwareupdate', '--install-rosetta', '--agree-to-license'], cwd=mu, env=env)
+        nasm_check = subprocess.run(nasm_command, env=env, text=True, capture_output=True)
+    if nasm_check.returncode:
+        raise ValueError(f'pinned Mu NASM cannot run on this macOS host: {nasm_check.stderr.strip()}')
+    print(nasm_check.stdout.strip())
+
+    # Stuart's external dependency metadata rejects macOS host architectures
+    # for both artifacts. Build the checked-out BaseTools C sources locally,
+    # and put the exact Mu NASM binary on PATH. The checkout is disposable and pinned.
     for descriptor in (
         base_tools / 'Bin/basetoolsbin_ext_dep.yaml',
         base_tools / 'Bin/nasm_ext_dep.yaml',
@@ -111,7 +127,7 @@ def _prepare_intel_macos_tools(mu, python, env):
     env['EDK_TOOLS_BIN'] = str(built_tools)
     env['NASM_PREFIX'] = str(host_tools) + os.sep
     env['PATH'] = os.pathsep.join((str(host_tools), str(wrappers), str(built_tools), env.get('PATH', '')))
-    print('Prepared x86_64 Mu host tools from pinned sources and NASM 2.16')
+    print(f'Prepared {machine} Mu host tools from pinned sources and NASM 2.16')
     return env
 
 
@@ -165,7 +181,7 @@ def _build_source(mu):
     env = dict(os.environ)
     env['PATH'] = str(venv / 'bin') + os.pathsep + env.get('PATH', '')
     env.setdefault('CLANGPDB_AARCH64_PREFIX', 'aarch64-linux-gnu-')
-    env = _prepare_intel_macos_tools(mu, python, env)
+    env = _prepare_macos_tools(mu, python, env)
     run([str(python), 'build_uefi.py', '-d', 'x1s', '-r', 'RELEASE'], cwd=mu, env=env)
     image = mu / 'Mu-x1s.img'
     if not image.is_file():
