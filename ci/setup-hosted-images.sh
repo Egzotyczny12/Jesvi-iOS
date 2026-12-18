@@ -66,8 +66,20 @@ elif [[ $(uname -m) == arm64 ]]; then
     brew install coreutils gnu-tar gnu-sed findutils bison m4 sevenzip llvm lld ldid nasm acpica \
       ninja meson cmake pkg-config autoconf automake libtool zstd age
     brew install blacktop/tap/ipsw
-    export PATH="$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$PATH"
-    printf '%s\n' "$(brew --prefix llvm)/bin" "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+    LLVM_BIN="$(brew --prefix llvm)/bin"
+    LLD_BIN="$(brew --prefix lld)/bin"
+    # EDK2's CLANGPDB toolchain resolves lld-link beside the real clang binary.
+    # Homebrew ships clang and LLD in separate formulae, so expose the LLD driver
+    # beside clang before build.py records that absolute sibling path.
+    if [[ ! -x "$LLVM_BIN/lld-link" ]]; then
+        [[ -x "$LLD_BIN/lld-link" ]] || {
+            echo "::error::Homebrew LLD did not install lld-link at $LLD_BIN/lld-link" >&2
+            exit 1
+        }
+        ln -sfn "$LLD_BIN/lld-link" "$LLVM_BIN/lld-link"
+    fi
+    export PATH="$LLVM_BIN:$LLD_BIN:$PATH"
+    printf '%s\n' "$LLVM_BIN" "$LLD_BIN" >> "$GITHUB_PATH"
 else
     echo "Unsupported hosted macOS architecture: $(uname -m)" >&2
     exit 1
