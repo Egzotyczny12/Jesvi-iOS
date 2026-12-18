@@ -82,16 +82,30 @@ class TargetTests(unittest.TestCase):
         self.assertNotIn('island=1', words)
         self.assertIn('softpasscode=1', words)
 
-    def test_x1s_keeps_measured_identity_without_inheriting_lte_board_settings(self):
+    def test_x1s_inherits_s20_hardware_without_inheriting_lte_memory_or_camera_flags(self):
         s20_5g = targets.load('x1s')
         self.assertEqual(s20_5g['TARGET_ASSERT_MODEL'], 'SM-G981B')
         self.assertEqual(s20_5g['TARGET_ASSERT_BOOTLOADER'], 'G981BXXSNHYB1')
         self.assertEqual(s20_5g['TARGET_RAM_GB'], '12')
         self.assertEqual(s20_5g['TARGET_MODEM'], '5g')
         self.assertEqual(s20_5g['TARGET_STATUS'], 'development')
+        self.assertIn('x1slte', s20_5g['TARGET_PARENT_DIRS'].split())
         self.assertEqual(s20_5g['TARGET_BOARD_CONF'], 'common/devices/x1s.conf')
         self.assertIn('08427148f2f344615b0106922aefdfaea6f1269c', s20_5g['TARGET_UEFI'])
-        self.assertEqual(s20_5g['TARGET_BOOTARGS'], 'touch_ts=1')
+        self.assertEqual(s20_5g['TARGET_SENSORHUB'], 'bcm4773')
+        self.assertEqual(s20_5g['TARGET_PANEL'].split()[0], 's6e3hab_hubble1')
+        self.assertEqual(s20_5g['TARGET_CAMERA'], 's20')
+        self.assertEqual(s20_5g['TARGET_DISABLE_MODS'], 'softpasscode')
+        line = targets.bootline(s20_5g)
+        words = set(line.split())
+        for word in ('wifi_pcie=4', 'wifi_nvram=1', 'wifi_pcie_wait=3', 'haptic=5',
+                     'haptic_chip=cs40l25', 'shub=6', 'torch=3', 'torch_chip=s2mpb02',
+                     'cam=5', 'cam_s20=1', 'touchid=1', 'island=1'):
+            self.assertIn(word, words)
+        self.assertNotIn('cam_s20_y2s=1', words)
+        self.assertNotIn('softpasscode=1', words)
+        self.assertEqual(s20_5g['TARGET_DISPLAY_REFRESH_RATES'], '60,120')
+        self.assertEqual(sorted(words), sorted((ROOT / 'devices/exynos990/x1s/x1s.cmdline').read_text().split()))
 
     def test_x1s_records_live_measurements_and_first_install_layout(self):
         d = profile('x1s')

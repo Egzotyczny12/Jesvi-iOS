@@ -97,6 +97,12 @@ def touchid_inputs():
                          'copy it in and regenerate the private-inputs lock, or JESVI_TOUCHID=0')
 
 
+def rendered_bootline(device, data, userdata, disabled=()):
+    import targets
+    line = targets.bootline(targets.load(device), disabled, data, userdata)
+    return targets.without_unbuilt_touchid(line)
+
+
 def doctor(device, images=False, experimental_kernel=False):
     d = profile(device)
     problems = []
@@ -252,7 +258,7 @@ def main():
         if a.device in Y2S_FAMILY:
             if any(not (ROOT / path).is_file() for path in Y2S_BOARD_INPUTS):
                 raise ValueError('missing y2s Mu image or stock DTBH')
-        elif a.device != 'x1s':
+        else:
             touchid_inputs()
         env = dict(os.environ, SHARE='1', REST='1', IOS_INPUT_DIR='../sysimage', REQUIRE_SOURCE='1', JESVI_TARGET=a.device)
         env['HACKIOS_IMAGE_CACHE'] = str(Path(env.get('HACKIOS_IMAGE_CACHE', ROOT / '.cache/private-images')).resolve())
@@ -270,7 +276,8 @@ def main():
         run('python3', 'tools/release/loader_font.py', env=env)
         if a.device == 'x1s':
             run('bash', 'tools/x1s/build-uefi.sh')
-            run('bash', 'tools/x1s/build-image.sh', env=dict(env, BOARD='x1s'))
+            line = rendered_bootline(a.device, data, userdata, env.get('JESVI_MODS_DISABLE', '').split())
+            run('bash', 'tools/x1s/build-image.sh', env=dict(env, BOARD='x1s', X1S_BOOTLINE=line))
             verify()
             return 0
         if a.device in Y2S_FAMILY:
@@ -282,8 +289,8 @@ def main():
         # Boot line from the target config: platform + hardware + target + mods.
         # data_bytes and hfs_kit checked the explicitly configured data window.
         payload_env = dict(env, WIN_OK='1' if data < userdata else '0')
-        line = targets.bootline(targets.load(a.device), env.get('JESVI_MODS_DISABLE', '').split(), data, userdata)
-        run('bash', 'x1slte.sh', 'payload', targets.without_unbuilt_touchid(line), env=payload_env)
+        line = rendered_bootline(a.device, data, userdata, env.get('JESVI_MODS_DISABLE', '').split())
+        run('bash', 'x1slte.sh', 'payload', line, env=payload_env)
         run('bash', 'x1slte.sh', 'pack', env=env)
         verify()
         print('Private development images built. Next: build.sh package --output dist/CANDIDATE')

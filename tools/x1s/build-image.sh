@@ -36,11 +36,10 @@ KERNEL=${KERNEL:-out/experimental/x1s/mach.x1s}
 ROOT=${ROOT:-userland/root.apfs}
 PAYLOAD_AT=$((0x100870))
 PAYLOAD_MAX=$((0x80000))
-BOOTLINE_FILE=${BOOTLINE_FILE:-devices/exynos990/$BOARD/$BOARD.cmdline}
 AVB=${AVBTOOL:-inputs/tools/avbtool.py}
 KEY=${AVB_TEST_KEY:-inputs/tools/testkey_rsa4096.pem}
 
-for f in "$UEFI" "$KERNEL" "$ROOT" "$BOOTLINE_FILE" "$DTBH_FILE" "$AVB" "$KEY"; do
+for f in "$UEFI" "$KERNEL" "$ROOT" "$DTBH_FILE" "$AVB" "$KEY"; do
 	[ -f "$f" ] || die "missing $f"
 done
 python3 tools/x1s/verify-uefi.py "$UEFI"
@@ -60,7 +59,18 @@ printf -v TAIL_HEX '0x%x' "$((SUPER_TAIL_START))"
 printf -v SUPER_ROOT_HEX '0x%x' "$((ROOT_SUPER_LEN))"
 printf -v UD_LEN_HEX '0x%x' "$((USERDATA_PARTITION_SIZE))"
 
-cmdline=$(<"$BOOTLINE_FILE")
+cmdline=${X1S_BOOTLINE:-}
+if [ -z "$cmdline" ]; then
+	cmdline=$(python3 - "$BOARD" <<'PY'
+import os, sys
+sys.path.insert(0, 'tools/release')
+import targets
+conf = targets.load(sys.argv[1])
+line = targets.bootline(conf, os.environ.get('JESVI_MODS_DISABLE', '').split())
+print(targets.without_unbuilt_touchid(line))
+PY
+)
+fi
 cmdline=${cmdline//@ROOT_PART@/$ROOT_PART}
 cmdline=${cmdline//@ROOT_OFF@/$ROOT_OFF_HEX}
 cmdline=${cmdline//@ROOT_LEN@/$ROOT_LEN_HEX}

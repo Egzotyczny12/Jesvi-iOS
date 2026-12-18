@@ -19,7 +19,17 @@ HFS_KIT = r'userland/hfs-kit(?:-[1-9][0-9]*)?\.bin'
 FIXED = {'inputs/x1slte', 'inputs/tools', 'inputs/toolchain.json', 'userland/hfs-kit.bin', 'jb'}
 OPTIONAL_FIXED = {'inputs/x1s/boot-dtb.img'}
 REQUIRED = FIXED - {'jb'} | {'fw-fingerprint', 'fw-wifi', 'fw-haptic', 'fw-sound', 'fw-sensors'}
-X1S_REQUIRED = {'inputs/x1s/boot-dtb.img', 'inputs/tools', 'inputs/toolchain.json', 'userland/hfs-kit.bin'}
+X1S_REQUIRED = {'inputs/x1s/boot-dtb.img', 'inputs/tools', 'inputs/toolchain.json', 'userland/hfs-kit.bin',
+                'fw-wifi', 'fw-sound', 'fw-haptic', 'fw-sensors', 'fw-camera', 'fw-fingerprint'}
+X1S_FIRMWARE_FILES = {
+    'fw-wifi': ('bcm4375-sta.bin', 'bcm4375-clm.blob', 'bcm4375-nvram-murata.txt',
+                'bcm4375B1-murata.hcd'),
+    'fw-sound': ('vts.bin', 'abox_tplg.bin', 'calliope_sram.bin', 'calliope_dram.bin',
+                 'calliope_sram_2.bin', 'calliope_dram_2.bin'),
+    'fw-haptic': ('cs40l25a.wmfw', 'cs40l20.bin'),
+    'fw-sensors': ('bcm_sensorhub_a1.bin',),
+}
+X1S_CAMERA_SENSORS = ('2la', '2ld', '3j1', 'gw2')
 MANIFEST = 'hosted-inputs.json'
 
 
@@ -38,6 +48,20 @@ def required_for(device):
 def verify(root, records, device='x1slte'):
     if not required_for(device) <= records.keys() or any(not allowed(n) for n in records):
         raise ValueError('missing required inputs or unexpected input paths')
+    if device == 'x1s':
+        missing = [f'{directory}/{name}' for directory, names in X1S_FIRMWARE_FILES.items()
+                   for name in names if not (root / directory / name).is_file()]
+        if missing:
+            raise ValueError('x1s firmware bundle is incomplete: ' + ', '.join(missing))
+        for sensor in X1S_CAMERA_SENSORS:
+            module = f'com.qti.sensormodule.redwood_*_{sensor}_*.bin'
+            tuning = f'com.qti.tuned.redwood_*_{sensor}_*.bin'
+            if not any((root / 'fw-camera').glob(module)):
+                raise ValueError(f'x1s firmware bundle is missing the G981B {sensor} camera module in fw-camera/')
+            if not any((root / 'fw-camera').glob(tuning)):
+                raise ValueError(f'x1s firmware bundle is missing the G981B {sensor} camera tuning in fw-camera/')
+        if not any(p.is_file() for p in (root / 'fw-fingerprint').rglob('*')):
+            raise ValueError('x1s firmware bundle has no Samsung fingerprint TA files in fw-fingerprint/')
     if (root / 'fw-wifi/network').exists():
         raise ValueError('personal Wi-Fi configuration must not be uploaded')
     for name, expected in records.items():

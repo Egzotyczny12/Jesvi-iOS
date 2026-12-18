@@ -52,16 +52,26 @@ class HostedInputsTests(unittest.TestCase):
         self.assertFalse((self.dest / 'sysimage').exists())
         self.assertFalse((self.dest / 'inputs/private-inputs.lock.json').exists())
 
-    def test_x1s_handoff_requires_only_its_dtbh_and_common_tools(self):
+    def test_x1s_handoff_requires_its_dtbh_and_device_firmware(self):
         source = self.base / 'x1s-source'
-        (source / 'inputs/x1s').mkdir(parents=True)
-        (source / 'inputs/x1s/boot-dtb.img').write_bytes(b'G981B DTBH fixture')
-        (source / 'inputs/tools').mkdir(parents=True)
-        (source / 'inputs/tools/avbtool.py').write_bytes(b'avb fixture')
-        (source / 'inputs/toolchain.json').parent.mkdir(parents=True, exist_ok=True)
-        (source / 'inputs/toolchain.json').write_text('{}')
-        (source / 'userland').mkdir()
-        (source / 'userland/hfs-kit.bin').write_bytes(b'HFS fixture')
+        for name in hosted.X1S_REQUIRED:
+            p = source / name
+            if name == 'inputs/x1s/boot-dtb.img':
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b'G981B DTBH fixture')
+            elif name in ('inputs/toolchain.json', 'userland/hfs-kit.bin'):
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b'fixture')
+            else:
+                p.mkdir(parents=True, exist_ok=True)
+                (p / 'fixture').write_bytes(b'fixture')
+        for directory, files in hosted.X1S_FIRMWARE_FILES.items():
+            for name in files:
+                (source / directory / name).write_bytes(b'firmware fixture')
+        for sensor in ('2la', '2ld', '3j1', 'gw2'):
+            (source / 'fw-camera' / f'com.qti.sensormodule.redwood_qcom_{sensor}_x1s.bin').write_bytes(b'module')
+            (source / 'fw-camera' / f'com.qti.tuned.redwood_qcom_{sensor}_x1s.bin').write_bytes(b'tuning')
+        (source / 'fw-fingerprint' / 'fingerprint.ta').write_bytes(b'fixture')
         records = {name: fingerprint({name: source / name}, {}) for name in hosted.X1S_REQUIRED}
         (source / 'inputs/private-inputs.lock.json').write_text(json.dumps({'inputs': records}))
         archive = self.base / 'x1s-inputs.tar.gz'
@@ -71,7 +81,23 @@ class HostedInputsTests(unittest.TestCase):
         hosted.unpack(archive, destination, digest(archive), 'x1s')
         self.assertEqual((destination / 'inputs/x1s/boot-dtb.img').read_bytes(), b'G981B DTBH fixture')
         self.assertFalse((destination / 'inputs/x1s/super_x1s.img').exists())
-        self.assertFalse((destination / 'fw-wifi').exists())
+        self.assertTrue((destination / 'fw-wifi/bcm4375-sta.bin').is_file())
+
+    def test_x1s_handoff_refuses_missing_hardware_firmware(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            records = {}
+            for name in hosted.X1S_REQUIRED:
+                p = root / name
+                if name in ('inputs/toolchain.json', 'userland/hfs-kit.bin'):
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_bytes(b'fixture')
+                else:
+                    p.mkdir(parents=True, exist_ok=True)
+                    (p / 'fixture').write_bytes(b'fixture')
+                records[name] = fingerprint({name: p}, {})
+            with self.assertRaisesRegex(ValueError, 'firmware bundle is incomplete'):
+                hosted.verify(root, records, 'x1s')
 
     def test_modified_reviewed_inputs_refused(self):
         (self.source / 'fw-fingerprint/fixture').write_bytes(b'changed')
