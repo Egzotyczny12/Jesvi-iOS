@@ -174,7 +174,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           INPUTS_TAG: ${{ vars.PRIVATE_INPUTS_TAG }}
           INPUTS_SHA256: ${{ vars.PRIVATE_INPUTS_SHA256 }}
-          INPUTS_AGE_KEY: ${{ secrets.HOSTED_BOARD_INPUTS_AGE_KEY }}
+          INPUTS_AGE_KEY: ${{ matrix.target == 'x1s' && secrets.X1S_BOARD_INPUTS_AGE_KEY || secrets.HOSTED_BOARD_INPUTS_AGE_KEY }}
         run: |
           if [[ -z "$INPUTS_TAG" || ! "$INPUTS_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::Set PRIVATE_INPUTS_TAG and PRIVATE_INPUTS_SHA256 to the release tag and SHA-256 of board-inputs.tar.gz."
@@ -259,7 +259,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           INPUTS_TAG: ${{ vars.PRIVATE_INPUTS_TAG }}
           INPUTS_SHA256: ${{ vars.PRIVATE_INPUTS_SHA256 }}
-          INPUTS_AGE_KEY: ${{ secrets.HOSTED_BOARD_INPUTS_AGE_KEY }}
+          INPUTS_AGE_KEY: ${{ matrix.target == 'x1s' && secrets.X1S_BOARD_INPUTS_AGE_KEY || secrets.HOSTED_BOARD_INPUTS_AGE_KEY }}
         run: |
           archive="$RUNNER_TEMP/board-inputs/board-inputs.tar.gz"
           mkdir -p "$(dirname "$archive")"
