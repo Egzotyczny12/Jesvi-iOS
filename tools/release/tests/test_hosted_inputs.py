@@ -68,10 +68,6 @@ class HostedInputsTests(unittest.TestCase):
         for directory, files in hosted.X1S_FIRMWARE_FILES.items():
             for name in files:
                 (source / directory / name).write_bytes(b'firmware fixture')
-        for sensor in ('2la', '2ld', '3j1', 'gw2'):
-            (source / 'fw-camera' / f'com.qti.sensormodule.redwood_qcom_{sensor}_x1s.bin').write_bytes(b'module')
-            (source / 'fw-camera' / f'com.qti.tuned.redwood_qcom_{sensor}_x1s.bin').write_bytes(b'tuning')
-        (source / 'fw-fingerprint' / 'fingerprint.ta').write_bytes(b'fixture')
         records = {name: fingerprint({name: source / name}, {}) for name in hosted.X1S_REQUIRED}
         (source / 'inputs/private-inputs.lock.json').write_text(json.dumps({'inputs': records}))
         archive = self.base / 'x1s-inputs.tar.gz'
@@ -81,7 +77,9 @@ class HostedInputsTests(unittest.TestCase):
         hosted.unpack(archive, destination, digest(archive), 'x1s')
         self.assertEqual((destination / 'inputs/x1s/boot-dtb.img').read_bytes(), b'G981B DTBH fixture')
         self.assertFalse((destination / 'inputs/x1s/super_x1s.img').exists())
-        self.assertTrue((destination / 'fw-wifi/bcm4375-sta.bin').is_file())
+        self.assertFalse((destination / 'fw-camera').exists())
+        (destination / 'fw-wifi/bcm4375B1-murata.hcd').write_bytes(b'')
+        self.assertEqual(hosted.missing_x1s_firmware(destination), ['fw-wifi/bcm4375B1-murata.hcd'])
 
     def test_x1s_handoff_refuses_missing_hardware_firmware(self):
         with tempfile.TemporaryDirectory() as d:

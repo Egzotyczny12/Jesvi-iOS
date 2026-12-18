@@ -2424,6 +2424,11 @@ IOMobileFramebuffer::displayPower(bool on)
 		}
 	}
 	bool ok = dsimWrite(command, sizeof(command));
+	if (on && !ok) {
+		/* DCS Display On is idempotent. Allow one retry after a FIFO timeout. */
+		ok = dsimWrite(command, sizeof(command));
+		fbSay("fb: DCS 29 wake retry %s\n", ok ? "sent" : "failed");
+	}
 	if (ok) { fDisplayOff = !on; if (!on) offFrames(true); redwood_dvfs_display(on); }
 	IOLockUnlock(fDsimLock);
 	fbSay("fb: bl: display %s (DCS %02x) %s\n", on ? "on" : "off", command[0], ok ? "sent" : "NOT SENT");

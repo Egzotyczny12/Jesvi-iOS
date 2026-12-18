@@ -3312,7 +3312,7 @@ reserve_wifi_dma(void)
 {
 	uint64_t at;
 
-	if (wifi_dma_size != 0 || PLAT != &platform_y2s) {
+	if (wifi_dma_size != 0 || !platform_is_exynos990(PLAT)) {
 		if (wifi_dma_size) print("wifi dma: %x size %x (reused)\n", wifi_dma_base, wifi_dma_size);
 		return;
 	}
@@ -3349,7 +3349,7 @@ reserve_display_pool(void)
 {
 	static const uint64_t sizes[] = { 192ULL << 20, 128ULL << 20, 64ULL << 20 };
 
-	if (display_pool_size != 0 || PLAT != &platform_y2s) {
+	if (display_pool_size != 0 || !platform_is_exynos990(PLAT)) {
 		if (display_pool_size) print("display pool: %x size %x (reused)\n", display_pool_base, display_pool_size);
 		return;
 	}

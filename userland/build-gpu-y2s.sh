@@ -43,9 +43,6 @@ if [[ ${JESVI_TARGET:-y2s} == y2s || ${JESVI_TARGET:-y2s} == z3s ]]; then
 	export VAR_OVERLAY=var-y2s
 	export ACCOUNT_RELAY=${ACCOUNT_RELAY:-0}
 	export JESVI_MODS_DISABLE=${JESVI_MODS_DISABLE:-softpasscode}
-elif [[ ${JESVI_TARGET:-} == x1s ]]; then
-	# x1s shares the 12 GB hardware class, but its userland is the S20 tree.
-	export JESVI_MODS_DISABLE=${JESVI_MODS_DISABLE:-softpasscode}
 fi
 set +u # Legacy environment setup reads optional unset variables.
 source ../xnu/xnu-env.sh

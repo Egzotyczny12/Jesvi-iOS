@@ -123,7 +123,9 @@ def doctor(device, images=False, experimental_kernel=False):
         if device == 'x1slte':
             required += ['inputs/x1slte/Mu-x1slte.img', 'inputs/x1slte/boot-dtb.img']
         elif device == 'x1s':
+            from hosted_inputs import missing_x1s_firmware
             required += ['inputs/x1s/boot-dtb.img']
+            problems.extend('missing or empty firmware: ' + path for path in missing_x1s_firmware(ROOT))
         elif device in Y2S_FAMILY:
             from private_inputs import Y2S_BOARD_INPUTS
             required += list(Y2S_BOARD_INPUTS)
@@ -261,6 +263,9 @@ def main():
         else:
             touchid_inputs()
         env = dict(os.environ, SHARE='1', REST='1', IOS_INPUT_DIR='../sysimage', REQUIRE_SOURCE='1', JESVI_TARGET=a.device)
+        if a.device == 'x1s':
+            line = rendered_bootline(a.device, data, userdata, env.get('JESVI_MODS_DISABLE', '').split())
+            env['SOFTWARE_PASSCODE'] = '1' if 'softpasscode=1' in line.split() else '0'
         env['HACKIOS_IMAGE_CACHE'] = str(Path(env.get('HACKIOS_IMAGE_CACHE', ROOT / '.cache/private-images')).resolve())
         # Build locally, never export xnu-src over the source under review.
         run('bash', 'ci/build-kernel.sh', '4', 'y2s' if a.device in Y2S_FAMILY else a.device)
@@ -276,7 +281,6 @@ def main():
         run('python3', 'tools/release/loader_font.py', env=env)
         if a.device == 'x1s':
             run('bash', 'tools/x1s/build-uefi.sh')
-            line = rendered_bootline(a.device, data, userdata, env.get('JESVI_MODS_DISABLE', '').split())
             run('bash', 'tools/x1s/build-image.sh', env=dict(env, BOARD='x1s', X1S_BOOTLINE=line))
             verify()
             return 0

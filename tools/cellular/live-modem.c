@@ -1162,7 +1162,11 @@ static int online_handshake(unsigned seconds)
                 posix_spawn_file_actions_t fa;posix_spawn_file_actions_init(&fa);
                 posix_spawn_file_actions_addopen(&fa,1,"/var/tmp/redwood-ims.log",O_WRONLY|O_CREAT|O_APPEND,0600);
                 posix_spawn_file_actions_adddup2(&fa,1,2);posix_spawn_file_actions_addopen(&fa,0,"/dev/null",O_RDONLY,0);
+#ifdef REDWOOD_IMS_UA
+                char *av[]={"/var/root/redwood-ims","--ua",REDWOOD_IMS_UA,NULL};
+#else
                 char *av[]={"/var/root/redwood-ims",NULL};
+#endif
                 if (!posix_spawn(&ims_pid,av[0],&fa,NULL,av,environ)) {printf("cellular: IMS client started (pid %d)\n",ims_pid);fflush(stdout);}
                 else ims_pid=0;
                 posix_spawn_file_actions_destroy(&fa);ims_spawned=now_us(NULL);

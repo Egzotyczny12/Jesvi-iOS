@@ -95,7 +95,7 @@ class TargetTests(unittest.TestCase):
         self.assertEqual(s20_5g['TARGET_SENSORHUB'], 'bcm4773')
         self.assertEqual(s20_5g['TARGET_PANEL'].split()[0], 's6e3hab_hubble1')
         self.assertEqual(s20_5g['TARGET_CAMERA'], 's20')
-        self.assertEqual(s20_5g['TARGET_DISABLE_MODS'], 'softpasscode')
+        self.assertNotIn('softpasscode=1', targets.bootline(s20_5g, ['softpasscode']).split())
         line = targets.bootline(s20_5g)
         words = set(line.split())
         for word in ('wifi_pcie=4', 'wifi_nvram=1', 'wifi_pcie_wait=3', 'haptic=5',
@@ -103,7 +103,7 @@ class TargetTests(unittest.TestCase):
                      'cam=5', 'cam_s20=1', 'touchid=1', 'island=1'):
             self.assertIn(word, words)
         self.assertNotIn('cam_s20_y2s=1', words)
-        self.assertNotIn('softpasscode=1', words)
+        self.assertEqual(words, set(targets.bootline(targets.load('x1slte')).split()))
         self.assertEqual(s20_5g['TARGET_DISPLAY_REFRESH_RATES'], '60,120')
         self.assertEqual(sorted(words), sorted((ROOT / 'devices/exynos990/x1s/x1s.cmdline').read_text().split()))
 

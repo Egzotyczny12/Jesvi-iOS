@@ -4990,7 +4990,9 @@ rw_note_view(const struct rwa_texture_shape *from, NSUInteger format, NSUInteger
 		char why[128];
 		const unsigned origin[3] = { 0, 0, 0 };
 		const unsigned size[3] = { _shape.width, _shape.height, 1 };
-		(void)mesa.texture_write(_texture, 0, 0, origin, size, _userBytes, _userRowBytes, why, sizeof(why));
+		if (mesa.texture_write(_texture, 0, 0, origin, size, _userBytes, _userRowBytes, why, sizeof(why)) != 0) {
+			RW_AGAIN('E', "SURF", "user texture upload failed: %s\n", why);
+		}
 	}
 	if (_copied) {
 		[self redwoodRefreshCopy];
@@ -5063,9 +5065,12 @@ rw_note_view(const struct rwa_texture_shape *from, NSUInteger format, NSUInteger
 	const unsigned origin[3] = { 0, 0, 0 };
 	const unsigned size[3] = { _shape.width, _shape.height, 1 };
 
-	if (base != NULL && mesa.texture_write(_texture, 0, 0, origin, size, base, row, why,
+	if (base == NULL || mesa.texture_write(_texture, 0, 0, origin, size, base, row, why,
 	    sizeof(why)) != 0) {
-		RW_AGAIN('E', "SURF", "a copied surface could not be written into its texture: %s\n", why);
+		RW_AGAIN('E', "SURF", "a copied surface could not be written into its texture: %s\n", base ? why : "no base address");
+		unlock(_iosurface, 1, NULL);
+		_copiedOnce = NO;
+		return;
 	}
 	unlock(_iosurface, 1, NULL);
 	_copySeed = seed;

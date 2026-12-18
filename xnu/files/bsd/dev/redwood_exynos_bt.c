@@ -977,9 +977,10 @@ bt_connect(__unused kern_ctl_ref ref, struct sockaddr_ctl *sac, void **unitinfo)
 
 		bt_ready = false;
 		ok = bt_bringup();
-		bt_ready = true;
+		bt_ready = ok;
 		ring_tail = ring_head;
 		bt_log("bt: brought up again for the new client: %s\n", ok ? "ok" : "FAILED");
+		if (!ok) return EIO;
 	}
 	bt_had_client = true;
 	bzero(&rxp, sizeof(rxp));

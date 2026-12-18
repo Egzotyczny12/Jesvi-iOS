@@ -32,8 +32,13 @@ int main(void)
     assert(s20_cp_regions[2].size == 0x04000000ULL);
 
     assert(s20_low_dma_candidate(staging, staging + staging_size,
-                                 staging_size, staging_size) == staging);
-    assert(!overlaps_x1s_owner(staging, staging_size));
+                                 staging_size, staging_size) == 0);
+    assert(overlaps_x1s_owner(staging, staging_size));
+    /* The fixed staging owner is excluded from subsequent DMA allocations. */
+    uint64_t wifi = s20_low_dma_candidate(0xe1900000ULL, 0xe8000000ULL, 32ULL << 20, 0x10000);
+    assert(wifi && !overlaps_x1s_owner(wifi, 32ULL << 20));
+    uint64_t display = s20_low_dma_candidate(0x80000000ULL, 0xbab00000ULL, 192ULL << 20, 0x10000);
+    assert(display && !overlaps_x1s_owner(display, 192ULL << 20));
     assert(s20_low_dma_candidate(0xF0000000ULL, 0xF0800000ULL, 0x1000, 0x1000) == 0);
     assert(s20_low_dma_candidate(0xF6200000ULL, 0xF6300000ULL, 0x1000, 0x1000) == 0);
     assert(s20_low_dma_candidate(0xD0000000ULL, 0xD4000000ULL, 0x1000, 0x1000) == 0);

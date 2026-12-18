@@ -219,8 +219,8 @@ def without_unbuilt_touchid(line, root=ROOT):
     (0.1.2 from a clean checkout, 2026-11-21; touchid=0 booted it). manage.touchid_inputs() makes libBKDM1 first, so
     this only acts for JESVI_TOUCHID=0: a safety net, never a silent loss of Touch ID."""
     words = line.split()
-    if 'touchid=1' in words and not (root / 'sysimage/iphone8/libBKDM1.dylib').is_file():
-        print('  Touch ID: no sysimage/iphone8/libBKDM1.dylib (tools/touchid/fetch-bkdm1.sh): touchid=0 in the boot line')
+    if 'touchid=1' in words and (os.getenv('JESVI_TOUCHID') == '0' or not (root / 'sysimage/iphone8/libBKDM1.dylib').is_file()):
+        print('  Touch ID disabled or libBKDM1 missing: touchid=0 in the boot line', file=sys.stderr)
         words = ['touchid=0' if w == 'touchid=1' else w for w in words]
     return ' '.join(words)
 

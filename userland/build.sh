@@ -330,7 +330,11 @@ if [ -d $IOS/rootfs/usr/lib ]; then
 		$DYN -o obj/trollstore_once src/trollstore_once.c   # TrollStore on a fresh data volume, once
 		${LDID:-ldid} -S../tools/redwood-defaults.entitlements obj/redwood-defaults
 		${LDID:-ldid} -Cadhoc -S obj/prefset
-		$DYN -framework CoreFoundation -o obj/redwood-cellulard ../tools/cellular/live-modem.c
+		ims_flags=()
+		if [ "${JESVI_TARGET:-}" = x1s ]; then
+			ims_flags+=('-DREDWOOD_IMS_UA="Samsung_SM-G981B_G981BXXSNHYB1_IMS_6.0"')
+		fi
+		$DYN "${ims_flags[@]}" -framework CoreFoundation -o obj/redwood-cellulard ../tools/cellular/live-modem.c
 		$DYN -o obj/cell-provision ../tools/cellular/cell-provision.c   # modem files from the phone's RADIO/EFS (read-only)
 		$DYN -fblocks -o obj/bluetool_stub src/bluetool_stub.c
 		# launchd panics on a non-platform binary for a system daemon, and in this port an ad hoc
