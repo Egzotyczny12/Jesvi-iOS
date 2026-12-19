@@ -830,6 +830,7 @@ public:
 	IOLock *        fDsimLock;              /* one DSIM command sequence at a time */
 	bool            fDsimReads;             /* DCS reads work (a read timed out: none tried again) */
 	bool            fDisplayOff;
+	bool            fPowerUncertain;       /* FIFO timeout after a possible panel write */
 	/* the display off held until the panel's dimming has settled (fb_dim): its thread call, when brightness was last sent */
 	thread_call_t   fOffCall;
 	uint64_t        fBLSentAt;
@@ -2367,12 +2368,13 @@ IOMobileFramebuffer::offWork(thread_call_param_t self, thread_call_param_t unuse
 	if (unfinished && mach_absolute_time() < end + grace) {
 		uint64_t next;
 		clock_interval_to_deadline(1000000u / refreshHz(), kMicrosecondScale, &next);
-		IOLockUnlock(fb->fDsimLock);
 		thread_call_enter_delayed(fb->fOffCall, next);
+		IOLockUnlock(fb->fDsimLock);
 		return;
 	}
 	fb->fOffPending = false;
 	bool ok = fb->dsimWrite(command, sizeof(command));
+	fb->fPowerUncertain = !ok;
 	if (ok) { fb->fDisplayOff = true; fb->offFrames(true); redwood_dvfs_display(0); }
 	IOLockUnlock(fb->fDsimLock);
 	fbSay("fb: bl: display off after fade (DCS 28) %s\n", ok ? "sent" : "NOT SENT");
@@ -2384,17 +2386,27 @@ IOMobileFramebuffer::displayPower(bool on)
 	const uint8_t command[] = { (uint8_t)(on ? 0x29 : 0x28) };
 	if (fDsim == NULL || !gBL) return;
 	IOLockLock(fDsimLock);
-	if (on && fOffPending) {
+	bool cancelled = on && fOffPending;
+	if (cancelled) {
 		fOffPending = false;
 		if (fOffCall != NULL) thread_call_cancel(fOffCall);
-		alphaFadeIn();                  /* (the picture had been fading out) */
-		redwood_gov_boost(redwood_wake_boost_ms);
+	}
+	if (on && !fDisplayOff && !fPowerUncertain) {
+		if (cancelled || (!fAlphaUp && (fAlphaLen || fAlphaOn))) {
+			/* A quick wake can precede even the first fade callback. */
+			fAlphaLen = 0;
+			alphaRestore();
+			redwood_gov_boost(redwood_wake_boost_ms);
+		}
 		IOLockUnlock(fDsimLock);
-		fbSay("fb: bl: display off cancelled by wake\n");
 		return;
 	}
-	if (fDisplayOff == !on || (!on && fOffPending)) { IOLockUnlock(fDsimLock); return; }
-	if (on) { offFrames(false); alphaFadeIn(); redwood_dvfs_display(1); redwood_gov_boost(redwood_wake_boost_ms); }
+	if (!on && ((fDisplayOff && !fPowerUncertain) || fOffPending)) { IOLockUnlock(fDsimLock); return; }
+	if (on) {
+		offFrames(false);
+		redwood_dvfs_display(1);
+		redwood_gov_boost(redwood_wake_boost_ms);
+	}
 	if (!on) {
 		uint64_t at = 0, settle;
 		IOLockLock(fBLLock);
@@ -2429,7 +2441,23 @@ IOMobileFramebuffer::displayPower(bool on)
 		ok = dsimWrite(command, sizeof(command));
 		fbSay("fb: DCS 29 wake retry %s\n", ok ? "sent" : "failed");
 	}
-	if (ok) { fDisplayOff = !on; if (!on) offFrames(true); redwood_dvfs_display(on); }
+	fPowerUncertain = !ok;
+	if (ok) fDisplayOff = !on;
+	if (on) {
+		fAlphaLen = 0;
+		if (ok) {
+			alphaFadeIn();
+			/* Replay the latest requested brightness, including changes while blank. */
+			fBLValid = false;
+			fBLFailStreak = 0;
+			if (fBLCall != NULL && fFadeStart != 0) thread_call_enter(fBLCall);
+		} else {
+			alphaRestore();
+		}
+	} else if (ok) {
+		offFrames(true);
+		redwood_dvfs_display(0);
+	}
 	IOLockUnlock(fDsimLock);
 	fbSay("fb: bl: display %s (DCS %02x) %s\n", on ? "on" : "off", command[0], ok ? "sent" : "NOT SENT");
 }
@@ -2487,6 +2515,9 @@ IOMobileFramebuffer::blWork(thread_call_param_t self, thread_call_param_t unused
 		uint64_t began, nits;
 		bool ok;
 
+		/* Serialize the snapshot and the write with power and brightness requests. */
+		IOLockLock(fb->fDsimLock);
+		if (fb->fDisplayOff) { IOLockUnlock(fb->fDsimLock); return; }
 		uint64_t fstart, flen, now = mach_absolute_time();
 		uint32_t from;
 		bool more = false;
@@ -2513,7 +2544,6 @@ IOMobileFramebuffer::blWork(thread_call_param_t self, thread_call_param_t unused
 		if (gBLThermalCap != 0 && target > gBLThermalCap) {
 			target = gBLThermalCap;
 		}
-		IOLockLock(fb->fDsimLock);
 		dbv = nitsToDBV(target);
 		nits = (uint64_t) target < ((uint64_t) kPanelMaxNits << 16) ? target : (uint64_t) kPanelMaxNits << 16;
 		aor = fb->fAor0 < PANEL_AOR_DARKEST ?
@@ -2527,13 +2557,13 @@ IOMobileFramebuffer::blWork(thread_call_param_t self, thread_call_param_t unused
 		}
 		if (fb->fBLValid && aor == fb->fBLSent && dbv == fb->fBLDBVSent &&
 		    (!gFactoryEnabled || fb->fBLFactoryLevel == target)) {
-			IOLockUnlock(fb->fDsimLock);
 			if (more) {
 				uint64_t next;
 
 				clock_interval_to_deadline(1000000u / refreshHz(), kMicrosecondScale, &next);
 				thread_call_enter_delayed(fb->fBLCall, next);
 			}
+			IOLockUnlock(fb->fDsimLock);
 			return;
 		}
 		began = mach_absolute_time();
@@ -2561,18 +2591,21 @@ IOMobileFramebuffer::blWork(thread_call_param_t self, thread_call_param_t unused
 			fb->panelReport(when);
 		}
 		back = fb->fBLWrites <= 2 ? fb->aorRead() : aor;
+		bool scheduled = (ok && more) || (!ok && fb->fBLFailStreak <= 3);
+		if (scheduled) {
+			/* A fade advances on a frame; failed packets get at most three delayed retries. */
+			uint64_t next;
+
+			clock_interval_to_deadline(ok ? 1000000u / refreshHz() : 50000u, kMicrosecondScale, &next);
+			thread_call_enter_delayed(fb->fBLCall, next);
+		}
 		IOLockUnlock(fb->fDsimLock);
 		if (fb->fBLWrites <= 40 || !ok || fb->fBLWrites % 100 == 0) {
 			fbSay("fb: bl: %u.%03u nits -> AOR %#x (read back %#x%s), DBV %#x %s in %llu us (write %u, %u failed)\n", target >> 16,
 			    (uint32_t) (((uint64_t) (target & 0xffff) * 1000) >> 16), aor, back, fb->fPacketGo ? ", PKT_GO" : "", dbv,
 			    ok ? "sent" : "NOT SENT", micros(mach_absolute_time() - began), fb->fBLWrites, fb->fBLFailures);
 		}
-		if ((ok && more) || (!ok && fb->fBLFailStreak <= 3)) {
-			/* A fade advances on a frame; failed packets get at most three delayed retries. */
-			uint64_t next;
-
-			clock_interval_to_deadline(ok ? 1000000u / refreshHz() : 50000u, kMicrosecondScale, &next);
-			thread_call_enter_delayed(fb->fBLCall, next);
+		if (scheduled) {
 			return;
 		}
 		if (!ok) {
@@ -2652,7 +2685,7 @@ IOMobileFramebuffer::brightnessRequest(uint32_t level, uint32_t fade16)
 			return;                         /* the backlight stays where it is */
 		}
 	}
-	if (level != 0 && fAlphaOn && !fAlphaUp) {
+	if (level != 0 && (fAlphaOn || fAlphaLen != 0) && !fAlphaUp) {
 		fAlphaLen = 0;
 		alphaRestore();
 	}
@@ -2761,8 +2794,8 @@ IOMobileFramebuffer::alphaWork(thread_call_param_t self, thread_call_param_t unu
 	} else {
 		alpha = more ? (uint32_t)(255 - 255 * done / len) : 0;
 		fb->alphaSet(alpha);
-		/* Retain the finished fade-out until offWork sends DCS28 or wake
-		 * restores it. No further alpha callback is needed at zero. */
+		/* fAlphaOn holds black. A completed fade needs no timeout grace. */
+		if (!more) fb->fAlphaLen = 0;
 	}
 	if (more) {
 		uint64_t next;
@@ -3701,9 +3734,13 @@ IOMobileFramebufferUserClient::armVSync(void)
 
 	/* one refresh after the last, not after whenever we got round to this: the rate does not drift */
 	nanoseconds_to_absolutetime(NSEC_PER_SEC / refreshHz(), &period);
-	fVSyncTime += period;
-	if (fVSyncTime <= now || fVSyncTime > now + 2 * period) {
+	if (!fVSyncTime || fVSyncTime > now + period) {
 		fVSyncTime = now + period;
+	} else {
+		fVSyncTime += period;
+		/* Without a recent latch, skip missed ticks without shifting phase. */
+		if (fVSyncTime <= now)
+			fVSyncTime += ((now - fVSyncTime) / period + 1) * period;
 	}
 	/*
 	 * In step with the panel when the controller reads the frames itself: a vsync just after a frame was
