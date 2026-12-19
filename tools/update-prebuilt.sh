@@ -4,6 +4,14 @@
 # images and run the system (QEMU or the phone); see README.md.
 set -e
 cd "$(dirname "$(readlink -f "$0")")/.."
+case "${IOS_PROFILE:-20F66}" in
+22A3354-ipad7)
+	echo 'update-prebuilt.sh: refusing to copy a profile kernel into the 20F66 prebuilt slot' >&2
+	exit 2
+;;
+20F66) ;;
+*) echo "update-prebuilt.sh: unsupported IOS_PROFILE=${IOS_PROFILE}" >&2; exit 2 ;;
+esac
 # KERNEL=... to take the kernel from a tree built elsewhere (xnu/apply.sh makes one anywhere)
 K=${KERNEL:-xnu-src/xnu-8796.121.2/BUILD/obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837}
 MU=Mu-Silicium

@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin || { echo 'release kernel CI currently requires macOS' >&2; exit 1; }
+case "${IOS_PROFILE:-20F66}" in
+    20F66) ;;
+    22A3354-ipad7) echo 'ci/build-kernel.sh cannot build the iPad7 profile; use ios18/x1s/build-kernel.sh (isolated XNU tree)' >&2; exit 2 ;;
+    *) echo "unsupported IOS_PROFILE: ${IOS_PROFILE}" >&2; exit 2 ;;
+esac
 jobs=${1:-4}
 case "$jobs" in ''|*[!0-9]*) exit 2 ;; esac
 device=${2:-x1slte}

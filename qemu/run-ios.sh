@@ -34,6 +34,14 @@
 # file that holds the image at the right offset (reflinked, so it costs neither disk space nor
 # host RAM).
 cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
+case "${IOS_PROFILE:-20F66}" in
+22A3354-ipad7)
+	echo 'run-ios.sh: the legacy iOS 16.5 image is incompatible with 22A3354-ipad7; refusing kernel/image fallback' >&2
+	exit 2
+;;
+20F66) ;;
+*) echo "run-ios.sh: unsupported IOS_PROFILE=${IOS_PROFILE}" >&2; exit 2 ;;
+esac
 K=xnu-src/xnu-8796.121.2/BUILD/obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837
 [ -f $K ] || { K=prebuilt/mach.development.bcm2837; echo "run-ios.sh: no kernel built here, using $K" >&2; }
 IMG=${IMG:-userland/system.apfs}

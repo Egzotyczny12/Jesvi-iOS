@@ -15,6 +15,11 @@
 #   SKIP="kernel loader images boot"   leave steps out
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 load_device "$1"; shift
+case "${IOS_PROFILE:-20F66}" in
+	20F66) ;;
+	22A3354-ipad7) die "the common 20F66 device builder is disabled for 22A3354-ipad7; use its isolated preparation workflow" ;;
+	*) die "unsupported IOS_PROFILE=${IOS_PROFILE}" ;;
+esac
 skip() { [[ " $SKIP " == *" $1 "* ]]; }
 mkdir -p out
 

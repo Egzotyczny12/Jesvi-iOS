@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "profile": "22A3354-ipad7",
+  "build": "22A3354",
+  "device": "x1s",
+  "status": "image-assembly-blocked",
+  "target_process_chain": [
+    "launchd",
+    "com.apple.backboardd",
+    "com.apple.SpringBoard"
+  ],
+  "launchd_job_allowlist": [
+    "com.apple.backboardd",
+    "com.apple.SpringBoard"
+  ],
+  "injection_libraries": [],
+  "injection_source_files_disabled": [
+    "inject.c",
+    "inject_app.c",
+    "inject_fairplay.c",
+    "inject_files.c",
+    "inject_finder.c",
+    "inject_location.c",
+    "inject_media.c",
+    "inject_sb.c",
+    "inject_sensors.c",
+    "inject_store.c",
+    "inject_tweaks.c",
+    "inject_wallpaper.c"
+  ],
+  "mods": [],
+  "softpasscode": false,
+  "dynamic_island": false,
+  "camera_identity": false,
+  "haptics_identity": false,
+  "camera_and_torch_boot_args": false,
+  "offset_based_20F66_hooks": false,
+  "legacy_rc_ios": false,
+  "legacy_mkjobs": false,
+  "rootfs_and_cryptex_recipe_verified": false,
+  "note": "The first-boot target chain is a plan only. The 20F66 image builder is hard-blocked for this profile until iPadOS 18 root and cryptex assembly has its own verified recipe."
+}

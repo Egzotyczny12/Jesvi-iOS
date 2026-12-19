@@ -76,6 +76,15 @@
 #                    (../tools/apfs/check-image.sh; the system image takes a few minutes more)
 set -e -o pipefail
 cd "$(dirname "$(readlink -f "$0")")"
+case "${IOS_PROFILE:-20F66}" in
+20F66) ;;
+22A3354-ipad7)
+	python3 ../ios18/x1s/userland/guard.py --check
+	echo 'userland/build.sh: iPadOS 18 image assembly is intentionally blocked until its 22A3354 root/cryptex recipe is implemented; refusing the 20F66 cache and hooks' >&2
+	exit 2
+	;;
+*) echo "userland/build.sh: unsupported IOS_PROFILE=${IOS_PROFILE}" >&2; exit 2 ;;
+esac
 source ../xnu/xnu-env.sh
 source ./software-passcode-config.sh
 

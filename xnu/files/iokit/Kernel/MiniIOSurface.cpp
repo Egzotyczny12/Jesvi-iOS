@@ -1830,6 +1830,17 @@ IOSurfaceRootUserClient::externalMethod(uint32_t selector, IOExternalMethodArgum
 	struct minisurf_client_ref * ref;
 	IOReturn ret;
 
+#if defined(JESVI_IOS18_IPAD7)
+	/* These iPadOS 18 methods have no verified MiniIOSurface ABI. Do not invent
+	 * attachment/property semantics during the first boot. */
+	if (selector == 50 || selector == 51 || selector == 52 || selector == 54) {
+		IOLog("IOS18_IPAD7: unsupported IOSurface selector %u (scalars %u/%u, structure %u/%u)\n",
+		    selector, args->scalarInputCount, args->scalarOutputCount,
+		    args->structureInputSize, args->structureOutputSize);
+		return kIOReturnUnsupported;
+	}
+#endif
+
 	switch (selector) {
 	case kSurfaceMethodInit:
 		return methodInit(args);

@@ -181,6 +181,12 @@ def main():
             p.add_argument('--development', action='store_true',
                            help='acknowledge unqualified private development candidate')
     a = parser.parse_args()
+    ios_profile = os.environ.get('IOS_PROFILE', '20F66')
+    if ios_profile not in ('20F66', '22A3354-ipad7'):
+        raise ValueError(f'unsupported IOS_PROFILE: {ios_profile}')
+    if ios_profile == '22A3354-ipad7' and a.command in (
+            'identity', 'local', 'twrp', 'release', 'restore', 'package', 'images'):
+        raise ValueError('the legacy release/image pipeline is locked to 20F66; use only the isolated ios18/x1s tools')
     if a.command == 'target':
         import targets
         return targets.main(a.rest)

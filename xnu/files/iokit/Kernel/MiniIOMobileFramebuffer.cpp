@@ -3808,6 +3808,22 @@ IOMobileFramebufferUserClient::externalMethod(uint32_t selector, IOExternalMetho
 	uint64_t * out = args->scalarOutput;
 	MiniIOSurface * s;
 
+#if defined(JESVI_IOS18_IPAD7)
+	/* iPadOS 18's 0x508 SwapEnd layout is not reverse-engineered. Never pass it
+	 * into the 0x46c queue or truncate it; refuse rendering with an explicit ABI log. */
+	if (selector == kFBMethodSwapEnd) {
+		IOLog("IOS18_IPAD7: refusing SwapEnd structure size 0x%x (measured 0x508; parser is 0x46c)\n",
+		    args->structureInputSize);
+		return kIOReturnUnsupported;
+	}
+	if (selector == 83 || selector == 84 || selector == 90) {
+		IOLog("IOS18_IPAD7: unsupported IOMobileFramebuffer selector %u (scalars %u/%u, structure %u/%u)\n",
+		    selector, args->scalarInputCount, args->scalarOutputCount,
+		    args->structureInputSize, args->structureOutputSize);
+		return kIOReturnUnsupported;
+	}
+#endif
+
 	if (selector < 128 && gFBCalls[selector] < gFBTrace) {
 		char procname[32] = "?";
 

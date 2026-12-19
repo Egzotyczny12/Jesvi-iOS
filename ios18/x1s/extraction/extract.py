@@ -73,7 +73,7 @@ def unpack(image, dest, files, helper):
         raise ValueError('incomplete LZBITMAP extraction')
 
 
-def extract(p, tool, work):
+def extract(p, tool, work, retain_build_inputs=False):
     check_tool(tool)
     raw = preflight.remote_manifest(p)
     if hashlib.sha256(raw).hexdigest() != p['manifest_sha256']:
@@ -105,6 +105,10 @@ def extract(p, tool, work):
         if digest(path, 'sha384') != entries[key]['Digest']:
             raise ValueError(f'{key}: BuildManifest digest mismatch')
         print(key, 'SHA-384 OK', flush=True)
+        if retain_build_inputs and key in ('DeviceTree', 'KernelCache'):
+            build_inputs = work / 'build-inputs'
+            build_inputs.mkdir(exist_ok=True)
+            shutil.copyfile(path, build_inputs / Path(member).name)
         if encrypted:
             (work / Path(member).name).unlink()
         if key == 'Cryptex1,AppOS':
@@ -150,10 +154,13 @@ if __name__ == '__main__':
     parser.add_argument('--ipsw-tool', required=True, type=Path)
     parser.add_argument('--profile', choices=['22A3354', '22A3354-ipad7'], default='22A3354')
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--retain-build-inputs', action='store_true',
+                        help='keep verified DeviceTree and KernelCache copies for the isolated build')
     args = parser.parse_args()
     work = args.output.resolve()
     if work == ROOT or ROOT in work.parents:
         parser.error('choose a new directory outside the repository')
     os.umask(0o077)
     work.mkdir(mode=0o700)
-    extract(preflight.profile(args.profile), args.ipsw_tool.resolve(), work)
+    extract(preflight.profile(args.profile), args.ipsw_tool.resolve(), work,
+            retain_build_inputs=args.retain_build_inputs)

@@ -18,7 +18,11 @@
 #ifdef CELLULAR_CP_GPIO_PREFLIGHT
 #include "../tools/cellular/s5123-gpio-fields.h"
 #endif
+#ifdef JESVI_IOS18_IPAD7
+#include "identity-ipad7.h"   /* generated only from the verified j171ap DeviceTree */
+#else
 #include "identity.h"         /* who iOS shall think we are: from the iPhone's own device tree (mkidentity.py) */
+#endif
 
 /* ------------------------------------------------------------------------ */
 /* Fixed conventions shared with the boot shim, the packer and the kernel   */
@@ -3644,10 +3648,12 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	uint64_t this_mpidr = READ_SYSREG(MPIDR_EL1) & 0xFFFFFF, kernel_mpidr = this_mpidr;
 	/* "cpus=N" or "cpumask=M" there too: the kernel may have more cores than the one it starts on */
 	int more_cores = 0, battery_requested = 0, ufs_requested = 0;
+#ifndef JESVI_IOS18_IPAD7
 	/* "torch=N" (not 0) there too: the phone's flashlight is the kernel's (bsd/dev/redwood_torch.c) */
 	int torch_requested = 0;
 	/* "cam=5" there too: the phone's wide camera is iOS's (bsd/dev/redwood_camera.c) */
 	int camera_requested = 0;
+#endif
 	int touchid_requested = 0;
 	/* (the loader stays for run after run: what the last run's arguments said must not hold for this one) */
 	gamut_p3 = 0;
@@ -3663,11 +3669,15 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		more_cores |= (starts_with(c, "cpus=") || starts_with(c, "cpumask=")) && (c == pi.cmdline || c[-1] == ' ');
 		battery_requested |= starts_with(c, "battery=1") && (c == pi.cmdline || c[-1] == ' ') &&
 		    (c[9] == 0 || c[9] == ' ');
+#ifndef JESVI_IOS18_IPAD7
 		torch_requested |= starts_with(c, "torch=") && (c == pi.cmdline || c[-1] == ' ') && c[6] >= '1' && c[6] <= '9';
 		camera_requested |= starts_with(c, "cam=5") && (c == pi.cmdline || c[-1] == ' ') && (c[5] == 0 || c[5] == ' ');
+#endif
 		touchid_requested |= starts_with(c, "touchid=1") && (c == pi.cmdline || c[-1] == ' ') && (c[9] == 0 || c[9] == ' ');
 		gamut_p3 |= starts_with(c, "gamut=p3") && (c == pi.cmdline || c[-1] == ' ');
+#ifndef JESVI_IOS18_IPAD7
 		island |= starts_with(c, "island=1") && (c == pi.cmdline || c[-1] == ' ') && (c[8] == 0 || c[8] == ' ');
+#endif
 		if (starts_with(c, "ufs=") && (c == pi.cmdline || c[-1] == ' ') && c[4] >= '1' && c[4] <= '2' &&
 		    (c[5] == 0 || c[5] == ' ')) {
 			ufs_requested = c[4] - '0';
@@ -3818,8 +3828,19 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		}
 		if (n < BOOT_LINE_LENGTH - 1) ba->commandLine[n++] = ' ';
 	}
-	for (const char *c = pi.cmdline; *c && n < BOOT_LINE_LENGTH - 1; c++) {
-		ba->commandLine[n++] = *c;
+	for (const char *c = pi.cmdline; *c && n < BOOT_LINE_LENGTH - 1;) {
+#ifdef JESVI_IOS18_IPAD7
+		if ((c == pi.cmdline || c[-1] == ' ') &&
+		    ((starts_with(c, "island=1") && (c[8] == 0 || c[8] == ' ')) ||
+		     (starts_with(c, "softpasscode=1") && (c[14] == 0 || c[14] == ' ')) ||
+		     (starts_with(c, "cam=5") && (c[5] == 0 || c[5] == ' ')) ||
+		     (starts_with(c, "torch=") && c[6] >= '0' && c[6] <= '9' &&
+		      (c[7] == 0 || c[7] == ' ')))) {
+			while (*c && *c != ' ') c++;
+			continue;
+		}
+#endif
+		ba->commandLine[n++] = *c++;
 	}
 
 	/* --- device tree ---------------------------------------------------- */
@@ -3969,6 +3990,7 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	 * hands them to the kernel's motor driver); without it iOS looks for an IOKit vibration motor
 	 * that the iPhone X does not have, and nothing vibrates.
 	 */
+	#ifndef JESVI_IOS18_IPAD7
 	dt_begin(&w, "haptics");
 	dt_identity(&w, identity_haptics, sizeof(identity_haptics) / sizeof(identity_haptics[0]), identity_haptics_data);
 	dt_end(&w);
@@ -3984,6 +4006,9 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		}
 		dt_end(&w);
 	}
+	#else
+	print("IOS18_IPAD7: omitting unqualified iPhone camera/haptics identity nodes\n");
+	#endif
 	dt_end(&w);
 
 	/*
@@ -4082,11 +4107,13 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	 * rear-facing-camera, by which SpringBoard shows Camera.app): the iPhone's ISP node, of its
 	 * properties only the camera at the back. Neither a compatible nor a device_type: no driver matches it.
 	 */
+#ifndef JESVI_IOS18_IPAD7
 	if (camera_requested) {
 		dt_begin(&w, "isp");
 		dt_prop_u32(&w, "camera-rear", 1);
 		dt_end(&w);
 	}
+#endif
 	/*
 	 * With touchid=1, Touch ID where an iPhone 8 has it (its tree: /arm-io/spi3/mesa, "biosensor,mesa", mesaType 1),
 	 * so MobileGestalt and Settings take the S20 for a Touch ID iPhone. Only the identity: no reg or interrupts, as
@@ -4132,6 +4159,9 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	ba->deviceTreeLength = dt_len;
 	print("device tree %x len %x, boot_args %x, top %x\n", dt_pa, (uint64_t)dt_len, ba_pa, top);
 	print("cmdline: %s\n", ba->commandLine);
+#ifdef JESVI_IOS18_IPAD7
+	print("identity profile: iPad7,11/j171ap; island, softpasscode, camera and torch boot args are disabled\n");
+#endif
 #ifdef Y2S_LOG_FLASH
 	/* A y2s bring-up check: make the island identity visible in the saved log, so a
 	 * missing SystemAperture is not blamed on MobileGestalt when the tree never got it. */
@@ -6058,12 +6088,27 @@ y2s_menu_loop(void)
  * is simply replaced). In QEMU the display is then exactly what iOS expects; on the real phone
  * the kernel's display driver scales that picture to the panel.
  */
+#ifdef JESVI_IOS18_IPAD7
+#ifndef IOS18_IPAD7_RAMFB_WIDTH
+#error IOS_PROFILE=22A3354-ipad7 requires an explicit IOS18_IPAD7_RAMFB_WIDTH
+#endif
+#ifndef IOS18_IPAD7_RAMFB_HEIGHT
+#error IOS_PROFILE=22A3354-ipad7 requires an explicit IOS18_IPAD7_RAMFB_HEIGHT
+#endif
+#define PHONE_WIDTH     IOS18_IPAD7_RAMFB_WIDTH
+#define PHONE_HEIGHT    IOS18_IPAD7_RAMFB_HEIGHT
+#else
 #define PHONE_WIDTH     1125            /* the screen of the iPhone X, whose identity we carry */
 #define PHONE_HEIGHT    2436
+#endif
 /* HACKIOS_RAMFB_HEIGHT: QEMU's ramfb refuses a mode taller than 2048 (bochs-vbe's
  * VBE_DISPI_MAX_YRES), so the panel is asked for 2048 rows and the kernel scales the
  * 1125x2436 display into it -- the same thing it does on a real phone. */
+#ifdef JESVI_IOS18_IPAD7
+#define RAMFB_HEIGHT    ((PHONE_HEIGHT) > 2048 ? 2048 : (PHONE_HEIGHT))
+#else
 #define RAMFB_HEIGHT    2048
+#endif
 #define FW_CFG_BASE     0x09020000ULL   /* QEMU virt: data at +0, selector at +8, DMA address at +16 */
 #define FW_CFG_FILE_DIR 0x19
 #define FW_CFG_DMA_SELECT 0x08

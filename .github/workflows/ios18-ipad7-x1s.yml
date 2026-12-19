@@ -1,0 +1,163 @@
+name: iPadOS 18 iPad7 on x1s (isolated qualification)
+run-name: iPadOS 18 22A3354 iPad7,11 → x1s · kernel qualification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios18-ipad7-x1s-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: Extract verified Apple inputs and build isolated XNU 8796 kernel
+    if: github.ref == 'refs/heads/feat/ios18-x1s'
+    runs-on: macos-15-intel
+    environment: private-images
+    timeout-minutes: 360
+    env:
+      IOS_PROFILE: 22A3354-ipad7
+      IOS18_X1S_APPLE_AGE_KEY: ${{ secrets.IOS18_X1S_APPLE_AGE_KEY }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare Intel macOS image tools and unzbm
+        run: bash ci/setup-hosted-images.sh
+
+      - name: Require this isolated branch and the dedicated age identity
+        id: age
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/feat/ios18-x1s ]] || {
+            echo '::error::This workflow is restricted to feat/ios18-x1s.'
+            exit 1
+          }
+          [[ -n "$IOS18_X1S_APPLE_AGE_KEY" ]] || {
+            echo '::error::Add IOS18_X1S_APPLE_AGE_KEY to the private-images environment before dispatch.'
+            exit 1
+          }
+          identity="$RUNNER_TEMP/ios18-x1s-apple-age-identity"
+          printf '%s\n' "$IOS18_X1S_APPLE_AGE_KEY" > "$identity"
+          chmod 600 "$identity"
+          recipient=$(age-keygen -y < "$identity")
+          [[ "$recipient" =~ ^age1[0-9a-z]+$ ]] || {
+            echo '::error::IOS18_X1S_APPLE_AGE_KEY is not a valid age identity.'
+            exit 1
+          }
+          recipient_hash=$(printf '%s' "$recipient" | shasum -a 256 | awk '{print $1}')
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          echo "recipient_sha256=$recipient_hash" >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify blacktop/ipsw 3.1.763
+        id: ipsw
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/ipsw_3.1.763_macOS_x86_64.tar.gz"
+          curl --fail --location --retry 5 --retry-all-errors --max-time 240 \
+            https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_x86_64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' \
+            2d5f28e30846598c8ef9b1a222e3403b98da8b3154f274d4f39a0a18fbec3dae "$archive" | shasum -a 256 --check -
+          tools="$RUNNER_TEMP/ipsw-3.1.763"
+          mkdir -p "$tools"
+          tar -xzf "$archive" -C "$tools" ipsw
+          binary="$tools/ipsw"
+          printf '%s  %s\n' \
+            85ea04c966123431941edc1ff29ed5802cf9d526404bfcb7051dc0204e6717cf "$binary" | shasum -a 256 --check -
+          "$binary" version | grep -F '3.1.763'
+          command -v hdiutil >/dev/null
+          command -v 7zz >/dev/null
+          sevenzip_version=$(7zz | sed -n '1p')
+          [[ -n "$sevenzip_version" ]] || { echo '::error::7zz did not report a version.'; exit 1; }
+          echo "sevenzip_version=$sevenzip_version" >> "$GITHUB_OUTPUT"
+          test -x xnu-deps/host/bin/unzbm
+          echo "binary=$binary" >> "$GITHUB_OUTPUT"
+
+      - name: Verify iPad7 cache fingerprint
+        id: fingerprint
+        env:
+          AGE_RECIPIENT_SHA256: ${{ steps.age.outputs.recipient_sha256 }}
+          SEVENZIP_VERSION: ${{ steps.ipsw.outputs.sevenzip_version }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=ios18/x1s python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          import os
+          import preflight
+          profile = preflight.profile('22A3354-ipad7')
+          print('cache_key=' + preflight.cache_key(profile, os.environ['AGE_RECIPIENT_SHA256'],
+                                                   os.environ['SEVENZIP_VERSION']))
+          PYTHON
+
+      - name: Restore only the encrypted iPad7 22A3354 input cache
+        id: ios18-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ios18-x1s-ipad7-cache
+          key: ${{ steps.fingerprint.outputs.cache_key }}
+
+      - name: Verify manifest and decrypt/extract the isolated Apple inputs
+        env:
+          IPSW_TOOL: ${{ steps.ipsw.outputs.binary }}
+          AGE_IDENTITY_FILE: ${{ steps.age.outputs.identity }}
+          CACHE_KEY: ${{ steps.fingerprint.outputs.cache_key }}
+          CACHE_HIT: ${{ steps.ios18-cache.outputs.cache-hit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ios18/x1s/preflight.py --profile 22A3354-ipad7 --remote-manifest
+          input_dir="$RUNNER_TEMP/ios18-x1s-ipad7-inputs"
+          encrypted="$RUNNER_TEMP/ios18-x1s-ipad7-cache/apple-inputs.tar.gz.age"
+          if [[ "$CACHE_HIT" == true ]]; then
+            python3 ios18/x1s/extraction/age_cache.py unpack \
+              --identity-file "$AGE_IDENTITY_FILE" --cache-key "$CACHE_KEY" \
+              --archive "$encrypted" --destination "$input_dir"
+          else
+            python3 ios18/x1s/extraction/extract.py --profile 22A3354-ipad7 \
+              --ipsw-tool "$IPSW_TOOL" --output "$input_dir" --retain-build-inputs
+            mkdir -p "$(dirname "$encrypted")"
+            python3 ios18/x1s/extraction/age_cache.py pack \
+              --identity-file "$AGE_IDENTITY_FILE" --cache-key "$CACHE_KEY" \
+              --root "$input_dir" --archive "$encrypted"
+          fi
+          python3 ios18/x1s/abi/dsc_arm64.py --profile 22A3354-ipad7 --validate-only \
+            --cache "$input_dir/cache/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64"
+          bash ios18/x1s/loader/mkidentity-ipad7.sh \
+            "$input_dir/build-inputs/DeviceTree.j171ap.im4p"
+
+      - name: Save encrypted iPad7 inputs under the exact profile fingerprint
+        if: steps.ios18-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ios18-x1s-ipad7-cache
+          key: ${{ steps.ios18-cache.outputs.cache-primary-key }}
+
+      - name: Run isolated ABI, extraction, and fail-closed userland tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ios18/x1s/abi -p 'test_*.py'
+          python3 -m unittest discover -s ios18/x1s/extraction -p 'test_*.py'
+          python3 ios18/x1s/userland/guard.py --check
+
+      - name: Build XNU 8796 with only the iPad7 profile patch
+        env:
+          IOS_PROFILE: 22A3354-ipad7
+          JOBS: '4'
+        run: bash ios18/x1s/build-kernel.sh
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios18-ipad7-x1s-22A3354-kernel-candidate
+          path: |
+            out/experimental/x1s-ipad7-22A3354/
+            out/experimental/x1s-ipad7-22A3354-build.log
+          if-no-files-found: error
+          retention-days: 7

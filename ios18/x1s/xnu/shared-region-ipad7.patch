@@ -1,0 +1,26 @@
+--- a/osfmk/mach/shared_region.h
++++ b/osfmk/mach/shared_region.h
+@@ -91,1 +91,5 @@
+-#define SHARED_REGION_SIZE_ARM64                0x100000000ULL
++#if defined(JESVI_IOS18_IPAD7)
++#define SHARED_REGION_SIZE_ARM64                0x180000000ULL
++#else
++#define SHARED_REGION_SIZE_ARM64                0x100000000ULL
++#endif
+--- a/osfmk/arm64/bsd_arm64.c
++++ b/osfmk/arm64/bsd_arm64.c
+@@ -219,0 +220,5 @@
++#if defined(JESVI_IOS18_IPAD7)
++		if (call_number == 88) {
++			printf("IOS18_IPAD7: unsupported Mach trap 88 requested by pid %d\n", proc_pid(current_proc()));
++		}
++#endif
+--- a/bsd/kern/kern_newsysctl.c
++++ b/bsd/kern/kern_newsysctl.c
+@@ -1846,0 +1847,6 @@
++#if defined(JESVI_IOS18_IPAD7)
++	if (!from_kernel && string_is_canonical && namestring != NULL &&
++	    strcmp(namestring, "kern.kern_event.thread_bound_kqwl_support_enabled") == 0) {
++		printf("IOS18_IPAD7: thread_bound_kqwl_support_enabled sysctl result=%d\n", error);
++	}
++#endif

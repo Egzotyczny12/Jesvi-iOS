@@ -57,6 +57,9 @@ class X1S18Tests(unittest.TestCase):
         port.validate(ipad, manifest)
         self.assertNotEqual(port.cache_key(self.p), port.cache_key(ipad))
         self.assertTrue(port.cache_key(ipad).startswith('ios18-x1s-ipad7-wifi-apple-v1-'))
+        self.assertNotEqual(port.cache_key(ipad), port.cache_key(ipad, 'a' * 64))
+        self.assertNotEqual(port.cache_key(ipad, 'a' * 64, '7-Zip 25.01'),
+                            port.cache_key(ipad, 'a' * 64, '7-Zip 26.06'))
         self.assertEqual(self.p['identifier'], 'iPhone11,8')
         self.assertEqual(ipad['identifier'], 'iPad7,11')
         self.assertEqual(ipad['board'], 'j171ap')

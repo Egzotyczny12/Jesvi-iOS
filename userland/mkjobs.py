@@ -40,6 +40,13 @@ import os
 import plistlib
 import sys
 
+if os.environ.get('IOS_PROFILE', '20F66') == '22A3354-ipad7':
+	print('mkjobs.py: legacy 20F66 launchd job rewriting is disabled for 22A3354-ipad7; use its profile-specific job manifest', file=sys.stderr)
+	sys.exit(2)
+if os.environ.get('IOS_PROFILE', '20F66') != '20F66':
+	print('mkjobs.py: unsupported IOS_PROFILE', file=sys.stderr)
+	sys.exit(2)
+
 # Substrings of labels -- and two things to know before adding to this list or believing anything in it.
 #
 # A daemon here may be misbehaving BECAUSE OF ANOTHER ENTRY, so the tuple cannot be judged one line at a

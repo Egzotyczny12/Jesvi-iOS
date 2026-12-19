@@ -27,10 +27,21 @@ def profile(name):
     return p
 
 
-def cache_key(p):
+def cache_key(p, age_recipient_sha256='', sevenzip_version=''):
     digest = hashlib.sha256(json.dumps(p, sort_keys=True).encode())
-    for path in (Path(__file__), FETCH):
+    for path in (Path(__file__), FETCH, HERE / 'extraction/extract.py',
+                 HERE / 'extraction/age_cache.py',
+                 HERE / 'abi/shared_region.py', HERE / 'abi/dsc_arm64.py',
+                 HERE / 'abi/ipad7-qualification.json',
+                 HERE.parents[1] / 'xnu-deps/build/lzbitmap/unzbm.c',
+                 HERE.parents[1] / 'xnu-deps/build/lzbitmap/libzbitmap.c'):
         digest.update(hashlib.sha256(path.read_bytes()).digest())
+    digest.update(b'blacktop/ipsw-3.1.763-darwin-x86_64-85ea04c966123431941edc1ff29ed5802cf9d526404bfcb7051dc0204e6717cf')
+    digest.update(b'7zz-version\0' + sevenzip_version.encode())
+    if age_recipient_sha256:
+        if len(age_recipient_sha256) != 64 or any(c not in '0123456789abcdef' for c in age_recipient_sha256):
+            raise ValueError('invalid SHA-256 fingerprint for the age recipient')
+        digest.update(b'age-recipient-sha256\0' + bytes.fromhex(age_recipient_sha256))
     variant = '-ipad7-wifi' if p['identifier'] == 'iPad7,11' else ''
     return f"ios18-x1s{variant}-apple-v1-{p['buildid']}-{digest.hexdigest()}"
 

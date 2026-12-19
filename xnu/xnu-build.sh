@@ -32,9 +32,24 @@ Darwin)
 	;;
 esac
 
+# The experimental iPadOS 18 profile is opt-in. The ordinary 20F66 invocation
+# keeps the historical compiler flags byte-for-byte unchanged.
+IOS18_PROFILE_DEFINE=
+case "${IOS_PROFILE:-20F66}" in
+20F66) ;;
+22A3354-ipad7) IOS18_PROFILE_DEFINE=-DJESVI_IOS18_IPAD7=1 ;;
+*) echo "unsupported IOS_PROFILE: ${IOS_PROFILE}" >&2; exit 2 ;;
+esac
+
 # A GICv2 board (y2s, Exynos 990) selects osfmk/arm64/gic_v2_irq.c instead of the GICv3 one.
 # Set by common/devices/y2s.conf (GIC_V2=1); see docs/GICV2.md.
-[ "$GIC_V2" = 1 ] && HOSTENV+=(MACHINE_FLAGS_ARM64_BCM2837="-DARM64_BOARD_CONFIG_BCM2837 -Xclang -target-feature -Xclang +pan -DGENERIC_GIC_V2_IRQ=1")
+if [ "$GIC_V2" = 1 ]; then
+	MACHINE_FLAGS="-DARM64_BOARD_CONFIG_BCM2837 -Xclang -target-feature -Xclang +pan -DGENERIC_GIC_V2_IRQ=1"
+	[ -n "$IOS18_PROFILE_DEFINE" ] && MACHINE_FLAGS="$MACHINE_FLAGS $IOS18_PROFILE_DEFINE"
+	HOSTENV+=(MACHINE_FLAGS_ARM64_BCM2837="$MACHINE_FLAGS")
+elif [ -n "$IOS18_PROFILE_DEFINE" ]; then
+	HOSTENV+=(MACHINE_FLAGS_ARM64_BCM2837="-DARM64_BOARD_CONFIG_BCM2837 $IOS18_PROFILE_DEFINE")
+fi
 
 exec make REDWOOD_OBJECTS="$LX" SDKROOT=iphoneos ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=${MACHINE:-BCM2837} KERNEL_CONFIGS=DEVELOPMENT \
   ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG=arm64 BUILD_WERROR=0 BUILD_LTO=0 DO_CTFMERGE=0 \

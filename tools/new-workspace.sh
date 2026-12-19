@@ -15,6 +15,14 @@
 # The phone is not part of a workspace: there is one, and ./xnu/xl belongs to the main copy.
 set -e
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+case "${IOS_PROFILE:-20F66}" in
+22A3354-ipad7)
+	echo 'new-workspace.sh: legacy 20F66 workspace cloning/build path is disabled for 22A3354-ipad7' >&2
+	exit 2
+;;
+20F66) ;;
+*) echo "new-workspace.sh: unsupported IOS_PROFILE=${IOS_PROFILE}" >&2; exit 2 ;;
+esac
 NAME=${1:?usage: new-workspace.sh NAME INSTANCE [DIR]}
 INSTANCE=${2:?usage: new-workspace.sh NAME INSTANCE [DIR]}
 WS=${3:-$(dirname "$ROOT")/hackios-$NAME}
