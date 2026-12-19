@@ -1,0 +1,18 @@
+{
+  "identifier": "iPhone11,8",
+  "version": "18.0",
+  "buildid": "22A3354",
+  "sha256sum": "221ab0ad3513eab5a103720adb5333a1c8e86be56d6ce161e019e7a7d3bd78e5",
+  "filesize": 8035007321,
+  "url": "https://updates.cdn-apple.com/2024FallFCS/fullrestores/062-77902/006BF944-4F50-4903-8FBC-E3400E7E13BF/iPhone11,8_18.0_22A3354_Restore.ipsw",
+  "device": "x1s",
+  "board": "n841ap",
+  "manifest_sha256": "3ace5a77dcca6e8e536152b0234c6604506b5ef583c77de6631a7161e78d8101",
+  "components": {
+    "OS": "044-37414-002.dmg.aea",
+    "Cryptex1,SystemOS": "044-37331-002.dmg.aea",
+    "Cryptex1,AppOS": "044-37319-002.dmg",
+    "DeviceTree": "Firmware/all_flash/DeviceTree.n841ap.im4p",
+    "KernelCache": "kernelcache.release.iphone11b"
+  }
+}
