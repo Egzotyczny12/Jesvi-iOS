@@ -2,6 +2,8 @@ name: iPadOS 18 iPad7 on x1s (isolated qualification)
 run-name: iPadOS 18 22A3354 iPad7,11 → x1s · kernel qualification
 
 on:
+  push:
+    branches: ['feat/ios18-x1s']
   workflow_dispatch:
 
 permissions:
