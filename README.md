@@ -86,7 +86,7 @@ The checked-in configuration selects fresh mode, a 64 GB iOS data volume and rea
 ### x1s · Galaxy S20
 
 - **SM-G980F** (LTE, `x1slte`) — **Tested | Fully Stable**
-- **SM-G981B** (5G, `x1s`) — **Untested.** 
+- **SM-G981B** (5G, `x1s`) — **Tested | Fully Stable | 5g modem/call's/sms not tested**
 
 ### y2s · Galaxy S20+
 
