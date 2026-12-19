@@ -1,0 +1,128 @@
+"""Extract only x1s ABI research inputs into a new private, external directory."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import platform
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parents[1]
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+import preflight
+
+# SHA-256 of the executable inside the verified v3.1.763 release archive.
+IPSWHASH = {
+    ('Darwin', 'x86_64'): '85ea04c966123431941edc1ff29ed5802cf9d526404bfcb7051dc0204e6717cf',
+    ('Linux', 'x86_64'): 'fa37439b82e8d6e9894a5fb2d880727eab9737f4057d41e2652b57382bb71efb',
+}
+SYSTEM = ('usr/lib/dyld', 'sbin/launchd', 'System/Library/CoreServices/SpringBoard.app/SpringBoard',
+          'usr/libexec/backboardd')
+DSC = 'System/Library/Caches/com.apple.dyld'
+
+
+def digest(path, algorithm):
+    h = hashlib.new(algorithm)
+    with path.open('rb') as f:
+        for chunk in iter(lambda: f.read(4 << 20), b''):
+            h.update(chunk)
+    return h.digest()
+
+
+def check_tool(path):
+    expected = IPSWHASH.get((platform.system(), platform.machine()))
+    if not expected or digest(path, 'sha256').hex() != expected:
+        raise ValueError('unsupported host or unexpected ipsw 3.1.763 executable')
+
+
+def unpack(image, dest, files, helper):
+    seven = shutil.which('7zz') or shutil.which('7z')
+    if not seven:
+        raise RuntimeError('7zz or 7z with APFS support required')
+    result = subprocess.run([seven, 'x', '-y', '-tAPFS', '-o' + str(dest), image, *files],
+                            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    expected = 'ERROR: Unsupported Method : '
+    errors = [s for s in result.stdout.splitlines() if s.startswith('ERROR:')]
+    attrs = list(dest.rglob('*:com.apple.decmpfs'))
+    names = [p.with_name(p.name[:-len(':com.apple.decmpfs')]) for p in attrs]
+    if result.returncode and (result.returncode != 2 or not attrs or
+                              sorted(errors) != sorted(expected + str(p.relative_to(dest)) for p in names)):
+        raise RuntimeError(f'unexpected APFS extraction failure for {image.name}')
+    for name in names:
+        if name.is_symlink() or dest not in name.resolve().parents:
+            raise ValueError('invalid compression target')
+    for idx in range(0, len(names), 100):
+        subprocess.run([helper, *names[idx:idx+100]], check=True)
+    if any(p.exists() for p in attrs) or any(not p.stat().st_size for p in names):
+        raise ValueError('incomplete LZBITMAP extraction')
+
+
+def extract(p, tool, work):
+    check_tool(tool)
+    raw = preflight.remote_manifest(p)
+    if hashlib.sha256(raw).hexdigest() != p['manifest_sha256']:
+        raise ValueError('manifest hash mismatch')
+    m = plistlib.loads(raw)
+    preflight.validate(p, m)
+    entries = next(i['Manifest'] for i in m['BuildIdentities']
+                   if i['Info']['DeviceClass'] == p['board'] and i['Info']['RestoreBehavior'] == 'Erase')
+    src = ROOT / 'xnu-deps/build/lzbitmap'
+    helper = work / 'unzbm'
+    subprocess.run(['cc', '-O2', src / 'unzbm.c', src / 'libzbitmap.c', '-o', helper], check=True)
+    for key in ('DeviceTree', 'KernelCache', 'Cryptex1,AppOS', 'Cryptex1,SystemOS', 'OS'):
+        member = p['components'][key]
+        path = work / Path(member).name
+        subprocess.run([sys.executable, preflight.FETCH, member, path], check=True,
+                       env=dict(os.environ, IPSW_URL=p['url'], IPSW_SIZE=str(p['filesize'])))
+        if path.suffix == '.aea':
+            with path.open('rb') as f:
+                if f.read(4) != b'AEA1':
+                    raise ValueError('expected AEA1')
+            with tempfile.TemporaryDirectory(dir=work) as tmp:
+                result = subprocess.run([tool, 'fw', 'aea', path, '-o', work], cwd=tmp,
+                                        env=dict(os.environ, HOME=tmp, TMPDIR=tmp),
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if result.returncode:
+                    raise RuntimeError(f'AEA failed for {key}; check tool and Apple FCS availability')
+            path = path.with_suffix('')
+        if digest(path, 'sha384') != entries[key]['Digest']:
+            raise ValueError(f'{key}: BuildManifest digest mismatch')
+        print(key, 'SHA-384 OK', flush=True)
+        if key == 'Cryptex1,AppOS':
+            unpack(path, work / 'app', (), helper)
+            if not (work / 'app/usr/libexec/webbookmarksd').stat().st_size:
+                raise ValueError('empty AppOS executable')
+        elif key == 'Cryptex1,SystemOS':
+            unpack(path, work / 'cache', (DSC,), helper)
+            cache = work / 'cache' / DSC / 'dyld_shared_cache_arm64e'
+            parts = list(cache.parent.glob('dyld_shared_cache*'))
+            if len(parts) != 62 or not cache.is_file():
+                raise ValueError('incomplete 22A3354 dyld cache')
+            for part in parts:
+                with part.open('rb') as f:
+                    if f.read(16) != b'dyld_v1  arm64e\0':
+                        raise ValueError('unexpected cache header: ' + part.name)
+            subprocess.run([tool, 'dyld', 'extract', cache, 'libsystem_kernel.dylib',
+                            '-o', work / 'lib'], cwd=work, check=True)
+        elif key == 'OS':
+            unpack(path, work / 'system', SYSTEM, helper)
+            for name in SYSTEM:
+                if not (work / 'system' / name).stat().st_size:
+                    raise ValueError('empty executable: ' + name)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--ipsw-tool', required=True, type=Path)
+    parser.add_argument('--output', required=True, type=Path)
+    args = parser.parse_args()
+    work = args.output.resolve()
+    if work == ROOT or ROOT in work.parents:
+        parser.error('choose a new directory outside the repository')
+    os.umask(0o077)
+    work.mkdir(mode=0o700)
+    extract(preflight.profile('22A3354'), args.ipsw_tool.resolve(), work)
