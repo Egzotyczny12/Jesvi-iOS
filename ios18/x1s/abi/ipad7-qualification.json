@@ -1,0 +1,302 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "ipsw_tool": "blacktop/ipsw 3.1.763",
+    "ipsw_binary_sha256": "fa37439b82e8d6e9894a5fb2d880727eab9737f4057d41e2652b57382bb71efb",
+    "aea_decryption": "both AEA containers decrypted with available Apple FCS material; plaintext SHA-384 matched BuildManifest",
+    "lzbitmap_helper": "repository xnu-deps/build/lzbitmap/unzbm.c + libzbitmap.c",
+    "apfs_unpackers": {
+      "Cryptex1,SystemOS": "7z 23.01 (full 57-file cache extraction)",
+      "OS": "7zz 26.06 from official 7-zip.org release + unzbm; selected executables and plists re-extracted and verified",
+      "Cryptex1,AppOS": "7zz 26.06 from official 7-zip.org release + unzbm; 1000 non-empty files extracted"
+    },
+    "7zz_archive_sha256": "2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e"
+  },
+  "ipsw": {
+    "build": "22A3354",
+    "version": "18.0",
+    "product_type": "iPad7,11",
+    "device_class": "j171ap",
+    "erase_identity": true,
+    "supported_product_types": [
+      "iPad7,11",
+      "iPad7,12"
+    ],
+    "manifest_sha256": "aa30c1f5fc5e7a909beec566156782bb8c31ba66d59cfaa5de15f1e37871087a",
+    "ipsw_url": "https://updates.cdn-apple.com/2024FallFCS/fullrestores/062-77845/A97DA5B9-0E5C-45DC-8860-C54B44E928E3/iPad_10.2_18.0_22A3354_Restore.ipsw",
+    "ipsw_size_bytes": 7313728757,
+    "ipsw_sha256": "dd55b67b0518a63f5722e7702f42c90b891ab47d60e0d2976e8a90c03237ad24",
+    "ipsw_sha256_source": "IPSW.me catalog/API; full IPSW not downloaded",
+    "components": {
+      "OS": {
+        "path": "044-37310-002.dmg.aea",
+        "container": "AEA",
+        "sha384": "482a6b2a2cb5c9e396eb6c3eee129b5b78f240330ff977f04668b3e8de723d60faa267840cc0301d15b89799b022949c",
+        "decrypted_and_verified": true
+      },
+      "Cryptex1,SystemOS": {
+        "path": "044-37501-002.dmg.aea",
+        "container": "AEA",
+        "sha384": "2716c9256c34712caaea8a15450dd1489015f3aced8acdc3e8f9cae4332224abc6de2fd69f1e70ad8026e04610a174f4",
+        "decrypted_and_verified": true
+      },
+      "Cryptex1,AppOS": {
+        "path": "044-37319-002.dmg",
+        "container": "DMG",
+        "sha384": "cc3610b74632d41124c2b1e0db28651c5983edc854b75e12af2fa6f3136bdd1fac9497aa0eadc70ca1443dda265f5f7b",
+        "decrypted_and_verified": true
+      },
+      "DeviceTree": {
+        "path": "Firmware/all_flash/DeviceTree.j171ap.im4p",
+        "container": "IM4P",
+        "sha384": "285df1b58df62cbd2b44f651259a64b39f3543099b573c533e4aee8746fa98496e38d55bd99b60d57378af425b322db6",
+        "decrypted_and_verified": true
+      },
+      "KernelCache": {
+        "path": "kernelcache.release.ipad7c",
+        "container": "kernelcache",
+        "sha384": "a2b70e129dbfbe30908608b53ed1d4300971eae829d0e7a43f6d4d113175a98dff46c4327145ecae4da0a05f2f61cc06",
+        "decrypted_and_verified": true
+      }
+    }
+  },
+  "macho": {
+    "expected_arch": "arm64",
+    "expected_subtype": "0x00000000",
+    "ptrauth_abi_flag_mask": "0x00800000",
+    "all_have_one_arm64_slice": true,
+    "binaries": {
+      "dyld": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 7,
+        "flags": "0x00000085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "launchd": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 2,
+        "flags": "0x00200085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "backboardd": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 2,
+        "flags": "0x00200085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "SpringBoard.app/SpringBoard": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 2,
+        "flags": "0x00200085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "libSystem.B.dylib": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 6,
+        "flags": "0x02000085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "libsystem_kernel.dylib": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 6,
+        "flags": "0x02100085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "libsystem_platform.dylib": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 6,
+        "flags": "0x02100085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "libsystem_pthread.dylib": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 6,
+        "flags": "0x02100085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "libdispatch.dylib": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 6,
+        "flags": "0x02100085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "IOMobileFramebuffer": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 6,
+        "flags": "0x02100085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "IOSurface": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 6,
+        "flags": "0x02100085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "QuartzCore": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 6,
+        "flags": "0x02110085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      },
+      "SpringBoard.framework/SpringBoard": {
+        "arch": "arm64",
+        "subtype": "0x00000000",
+        "filetype": 6,
+        "flags": "0x02110085",
+        "slice_count": 1,
+        "ptrauth_abi_flag": false
+      }
+    }
+  },
+  "dyld_shared_cache": {
+    "architecture": "dyld_v1   arm64",
+    "mapped_files": 3684,
+    "cache_files": 57,
+    "mappings": 68,
+    "start": "0x180000000",
+    "size": "0xeb9d0000",
+    "max_slide": "0x20000000",
+    "end_exclusive": "0x26b9d0000",
+    "last_mapping_end_exclusive": "0x26b9cc000",
+    "max_end_exclusive": "0x28b9cc000",
+    "shared_region_8796": "0x100000000",
+    "size_plus_max_slide": "0x10b9d0000",
+    "fits_shared_region_8796": false,
+    "slide_versions": {
+      "2": 5
+    },
+    "subcache_count": 56,
+    "package_file_count_including_symbols": 58,
+    "all_package_file_magic_arm64": true,
+    "slide_v5_present": false,
+    "xnu_11215_arm64_region": "0x180000000"
+  },
+  "abi": {
+    "kernel_comparison": {
+      "syscalls": {
+        "185": {
+          "xnu_8796": "enosys",
+          "xnu_11215": "panic_with_data",
+          "startup_imported": false
+        },
+        "519": {
+          "xnu_8796": "enosys",
+          "xnu_11215": "enosys",
+          "userland_symbol": "register_uexc_handler",
+          "startup_imported": false
+        },
+        "535": {
+          "xnu_8796": "enosys",
+          "xnu_11215": "objc_bp_assist_cfg_np",
+          "startup_imported": false
+        },
+        "556": {
+          "xnu_8796": "not_present",
+          "xnu_11215": "coalition_policy_set",
+          "startup_imported": false,
+          "condition": "CONFIG_COALITIONS"
+        },
+        "557": {
+          "xnu_8796": "not_present",
+          "xnu_11215": "coalition_policy_get",
+          "startup_imported": false,
+          "condition": "CONFIG_COALITIONS"
+        }
+      },
+      "mach_trap_88": {
+        "xnu_8796": "kern_invalid",
+        "xnu_11215": "_exclaves_ctl_trap",
+        "dyld_arm64_stub_present": true,
+        "dyld_internal_callsite_found": false,
+        "launchd_imports_exclaves_boot": true,
+        "runtime_branch_condition": "not established by static import inventory"
+      },
+      "sysctl": {
+        "kern.kern_event.thread_bound_kqwl_support_enabled": {
+          "xnu_8796": false,
+          "xnu_11215": true,
+          "libdispatch_queries": true
+        },
+        "kern.wq_limit_cooperative_threads": {
+          "libdispatch_string_present": true
+        }
+      },
+      "csops": {
+        "launchd_imports_csops": true,
+        "launchd_imports_csops_audittoken": true,
+        "xnu_8796_and_11215_syscall_present": true
+      }
+    },
+    "graphics": {
+      "iomobileframebuffer": {
+        "ipad18_kern_SwapEnd_size": "0x508",
+        "jesvi16_swap_size": "0x46c",
+        "new_selectors": {
+          "83": "CopyLayerDisplayedSurface",
+          "84": "SetContrast",
+          "90": "GetDotPitchFloat"
+        },
+        "jesvi16_dispatch_has_new_selectors": false
+      },
+      "iosurface": {
+        "new_selectors": {
+          "50": "SetDataProperty",
+          "51": "GetDataProperty",
+          "52": "ClearDataProperties",
+          "54": "SetCoreVideoBridgedKeys"
+        },
+        "jesvi16_dispatch_has_new_selectors": false
+      }
+    }
+  },
+  "ui": {
+    "SpringBoard_UIDeviceFamily": [
+      1,
+      2
+    ],
+    "InCallService_present": true,
+    "FaceTimeLinkTrampoline_present": true,
+    "MobilePhone_app_present": false,
+    "ipad7_display_px": [
+      2160,
+      1620
+    ],
+    "x1s_profile_display_px": [
+      1440,
+      3200
+    ],
+    "aspect_ratio_adaptation_runtime_verified": false
+  },
+  "architecture_decision": {
+    "arm64_cpu_compatible": true,
+    "xnu_8796_shared_region_fits": false,
+    "experimental_build_go": true,
+    "flashable_device_boot_go": false,
+    "recommended_base": "keep 8796 and first backport shared-region sizing/validation; add ABI facilities only when traced as required",
+    "why": "18.0 iPad7 uses plain arm64 and slide v2, both compatible; its shared-region size plus maxSlide exceeds the 8796 4-GiB limit, while 11215 raises the ARM64 region to 6 GiB; rebasing risks the existing Exynos device-support delta."
+  }
+}

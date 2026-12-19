@@ -46,6 +46,21 @@ class X1S18Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             port.validate(self.p, self.m)
 
+    def test_ipad7_profile_and_cache_isolation(self):
+        ipad = port.profile('22A3354-ipad7')
+        identity = dict(Info=dict(DeviceClass='j171ap', RestoreBehavior='Erase'),
+                        Manifest={k: dict(Info=dict(Path=v))
+                                  for k, v in ipad['components'].items()})
+        manifest = dict(ProductVersion='18.0', ProductBuildVersion='22A3354',
+                        SupportedProductTypes=['iPad7,11', 'iPad7,12'],
+                        BuildIdentities=[identity])
+        port.validate(ipad, manifest)
+        self.assertNotEqual(port.cache_key(self.p), port.cache_key(ipad))
+        self.assertTrue(port.cache_key(ipad).startswith('ios18-x1s-ipad7-wifi-apple-v1-'))
+        self.assertEqual(self.p['identifier'], 'iPhone11,8')
+        self.assertEqual(ipad['identifier'], 'iPad7,11')
+        self.assertEqual(ipad['board'], 'j171ap')
+
     def test_local_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'fixture.zip'

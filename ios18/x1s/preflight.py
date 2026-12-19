@@ -14,12 +14,15 @@ HERE = Path(__file__).resolve().parent
 FETCH = HERE.parents[1] / 'sysimage/fetch-from-ipsw.py'
 
 
-def profile(build):
-    if build != '22A3354':
-        raise ValueError('unsupported x1s iOS 18 build')
-    p = json.loads((HERE / (build + '.json')).read_text())
-    if (p['device'], p['buildid'], p['version'], p['identifier'], p['board']) != (
-            'x1s', build, '18.0', 'iPhone11,8', 'n841ap'):
+def profile(name):
+    if name not in ('22A3354', '22A3354-ipad7'):
+        raise ValueError('unsupported x1s iOS 18 profile')
+    p = json.loads((HERE / (name + '.json')).read_text())
+    expected = {
+        '22A3354': ('x1s', '22A3354', '18.0', 'iPhone11,8', 'n841ap'),
+        '22A3354-ipad7': ('x1s', '22A3354', '18.0', 'iPad7,11', 'j171ap'),
+    }[name]
+    if (p['device'], p['buildid'], p['version'], p['identifier'], p['board']) != expected:
         raise ValueError('unexpected reference identity')
     return p
 
@@ -28,12 +31,14 @@ def cache_key(p):
     digest = hashlib.sha256(json.dumps(p, sort_keys=True).encode())
     for path in (Path(__file__), FETCH):
         digest.update(hashlib.sha256(path.read_bytes()).digest())
-    return f"ios18-x1s-apple-v1-{p['buildid']}-{digest.hexdigest()}"
+    variant = '-ipad7-wifi' if p['identifier'] == 'iPad7,11' else ''
+    return f"ios18-x1s{variant}-apple-v1-{p['buildid']}-{digest.hexdigest()}"
 
 
 def validate(p, m):
+    supported = p.get('supported_product_types', [p['identifier']])
     if (m['ProductVersion'], m['ProductBuildVersion'], m['SupportedProductTypes']) != (
-            p['version'], p['buildid'], [p['identifier']]):
+            p['version'], p['buildid'], supported):
         raise ValueError('wrong IPSW')
     matches = [i for i in m['BuildIdentities']
                if i['Info']['DeviceClass'] == p['board']
@@ -71,12 +76,12 @@ def remote_manifest(p):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--build', choices=['22A3354'], required=True)
+    parser.add_argument('--profile', choices=['22A3354', '22A3354-ipad7'], required=True)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--remote-manifest', action='store_true')
     source.add_argument('--ipsw', type=Path)
     args = parser.parse_args()
-    p = profile(args.build)
+    p = profile(args.profile)
     raw = remote_manifest(p) if args.remote_manifest else local_manifest(p, args.ipsw)
     if hashlib.sha256(raw).hexdigest() != p['manifest_sha256']:
         raise ValueError('manifest hash mismatch')

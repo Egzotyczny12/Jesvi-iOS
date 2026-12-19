@@ -11,7 +11,7 @@ import subprocess
 def thin(buf, start, size):
     if size < 32 or start + size > len(buf):
         raise ValueError('invalid slice bounds')
-    magic, cpu, subtype, _, count, length = struct.unpack_from('<6I', buf, start)
+    magic, cpu, subtype, filetype, count, length, flags, reserved = struct.unpack_from('<8I', buf, start)
     if magic != 0xfeedfacf or cpu != 0x100000c or length > size - 32:
         raise ValueError('expected 64-bit ARM Mach-O')
     arch = {0: 'arm64', 1: 'arm64v8', 2: 'arm64e'}.get(subtype & 0xffffff, 'unknown')
@@ -34,7 +34,8 @@ def thin(buf, start, size):
         pos += n
     if pos != end:
         raise ValueError('inconsistent command count')
-    return dict(arch=arch, subtype=subtype, libraries=libraries)
+    return dict(arch=arch, subtype=f'0x{subtype:08x}', filetype=filetype,
+                flags=f'0x{flags:08x}', libraries=libraries)
 
 
 def inspect(buf):
@@ -51,7 +52,7 @@ def inspect(buf):
     for i in range(count):
         cpu, sub, start, size, *_ = struct.unpack_from(fmt, buf, 8 + i * stride)
         item = thin(buf, start, size)
-        if cpu != 0x100000c or item['subtype'] != sub:
+        if cpu != 0x100000c or int(item['subtype'], 16) != sub:
             raise ValueError('FAT identity mismatch')
         result.append(item)
     return dict(slices=result)

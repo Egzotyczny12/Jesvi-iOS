@@ -21,8 +21,20 @@ IPSWHASH = {
     ('Linux', 'x86_64'): 'fa37439b82e8d6e9894a5fb2d880727eab9737f4057d41e2652b57382bb71efb',
 }
 SYSTEM = ('usr/lib/dyld', 'sbin/launchd', 'System/Library/CoreServices/SpringBoard.app/SpringBoard',
-          'usr/libexec/backboardd')
+          'usr/libexec/backboardd', 'System/Library/CoreServices/SpringBoard.app/Info.plist',
+          'Applications/InCallService.app/Info.plist', 'Applications/Preferences.app/Info.plist')
 DSC = 'System/Library/Caches/com.apple.dyld'
+DSC_IMAGES = (
+    '/usr/lib/libSystem.B.dylib',
+    '/usr/lib/system/libsystem_kernel.dylib',
+    '/usr/lib/system/libsystem_platform.dylib',
+    '/usr/lib/system/libsystem_pthread.dylib',
+    '/usr/lib/system/libdispatch.dylib',
+    '/System/Library/PrivateFrameworks/IOMobileFramebuffer.framework/IOMobileFramebuffer',
+    '/System/Library/Frameworks/IOSurface.framework/IOSurface',
+    '/System/Library/Frameworks/QuartzCore.framework/QuartzCore',
+    '/System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard',
+)
 
 
 def digest(path, algorithm):
@@ -78,7 +90,8 @@ def extract(p, tool, work):
         path = work / Path(member).name
         subprocess.run([sys.executable, preflight.FETCH, member, path], check=True,
                        env=dict(os.environ, IPSW_URL=p['url'], IPSW_SIZE=str(p['filesize'])))
-        if path.suffix == '.aea':
+        encrypted = path.suffix == '.aea'
+        if encrypted:
             with path.open('rb') as f:
                 if f.read(4) != b'AEA1':
                     raise ValueError('expected AEA1')
@@ -92,32 +105,50 @@ def extract(p, tool, work):
         if digest(path, 'sha384') != entries[key]['Digest']:
             raise ValueError(f'{key}: BuildManifest digest mismatch')
         print(key, 'SHA-384 OK', flush=True)
+        if encrypted:
+            (work / Path(member).name).unlink()
         if key == 'Cryptex1,AppOS':
             unpack(path, work / 'app', (), helper)
-            if not (work / 'app/usr/libexec/webbookmarksd').stat().st_size:
-                raise ValueError('empty AppOS executable')
+            if not any(item.is_file() and item.stat().st_size
+                       for item in (work / 'app').rglob('*')):
+                raise ValueError('empty AppOS extraction')
         elif key == 'Cryptex1,SystemOS':
             unpack(path, work / 'cache', (DSC,), helper)
-            cache = work / 'cache' / DSC / 'dyld_shared_cache_arm64e'
-            parts = list(cache.parent.glob('dyld_shared_cache*'))
-            if len(parts) != 62 or not cache.is_file():
-                raise ValueError('incomplete 22A3354 dyld cache')
+            directory = work / 'cache' / DSC
+            candidates = sorted(directory.glob('dyld_shared_cache*'))
+            primaries = []
+            for part in candidates:
+                with part.open('rb') as f:
+                    magic = f.read(16)
+                if magic.startswith(b'dyld_v1') and part.name in (
+                        'dyld_shared_cache_arm64', 'dyld_shared_cache_arm64e',
+                        'dyld_shared_cache_arm64_32'):
+                    primaries.append((part, magic))
+            if len(primaries) != 1 or not candidates:
+                raise ValueError('missing or ambiguous primary dyld cache')
+            cache, magic = primaries[0]
+            parts = [part for part in candidates if part.is_file()]
             for part in parts:
                 with part.open('rb') as f:
-                    if f.read(16) != b'dyld_v1  arm64e\0':
+                    if not f.read(16).startswith(b'dyld_v1'):
                         raise ValueError('unexpected cache header: ' + part.name)
-            subprocess.run([tool, 'dyld', 'extract', cache, 'libsystem_kernel.dylib',
-                            '-o', work / 'lib'], cwd=work, check=True)
+            print('dyld cache architecture', magic.rstrip(b'\0 ').decode(),
+                  'files', len(parts), flush=True)
+            for image in DSC_IMAGES:
+                subprocess.run([tool, 'dyld', 'extract', cache, image,
+                                '-o', work / 'lib'], cwd=work, check=True)
         elif key == 'OS':
             unpack(path, work / 'system', SYSTEM, helper)
             for name in SYSTEM:
                 if not (work / 'system' / name).stat().st_size:
                     raise ValueError('empty executable: ' + name)
+        path.unlink(missing_ok=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ipsw-tool', required=True, type=Path)
+    parser.add_argument('--profile', choices=['22A3354', '22A3354-ipad7'], default='22A3354')
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
     work = args.output.resolve()
@@ -125,4 +156,4 @@ if __name__ == '__main__':
         parser.error('choose a new directory outside the repository')
     os.umask(0o077)
     work.mkdir(mode=0o700)
-    extract(preflight.profile('22A3354'), args.ipsw_tool.resolve(), work)
+    extract(preflight.profile(args.profile), args.ipsw_tool.resolve(), work)

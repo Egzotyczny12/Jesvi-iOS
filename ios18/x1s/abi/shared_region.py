@@ -1,4 +1,4 @@
-"""Read-only inventory of dyld_cache_header and mapping tables for XR 22A3354."""
+"""Read-only inventory of dyld_cache_header and mapping tables for iOS 18 caches."""
 import argparse
 from collections import Counter
 import json
@@ -6,14 +6,16 @@ from pathlib import Path
 import struct
 
 MAGIC = b'dyld_v1  arm64e\0'
+SHARED_REGION_8796 = 0x100000000
 ENTRY = struct.Struct('<6Q2I')
+IMAGE_INFO = struct.Struct('<QQQII')
 
 
 def mappings(path):
     with path.open('rb') as f:
         header = f.read(0x190)
-        if len(header) < 0x190 or header[:16] != MAGIC:
-            raise ValueError(f'not an XR dyld cache: {path.name}')
+        if len(header) < 0x190 or not header[:8].startswith(b'dyld_v1'):
+            raise ValueError(f'not a dyld cache: {path.name}')
         length = path.stat().st_size
         offset, count = struct.unpack_from('<II', header, 0x138)
         if not count or offset + count * ENTRY.size > length:
@@ -34,14 +36,16 @@ def mappings(path):
 
 def inventory(base):
     with base.open('rb') as f:
-        header = f.read(0x190)
-    if len(header) != 0x190 or header[:16] != MAGIC:
+        header = f.read(0x1c8)
+    if len(header) != 0x1c8 or not header[:8].startswith(b'dyld_v1'):
         raise ValueError('invalid primary cache')
     start, size, max_slide = struct.unpack_from('<QQQ', header, 0xe0)
     offset, count = struct.unpack_from('<II', header, 0x188)
-    # XR 22A3354 uses dyld_subcache_entry with a 32-byte filename suffix.
-    if count != 60 or offset + count * 56 > base.stat().st_size:
-        raise ValueError('unexpected XR subcache table')
+    image_offset, image_count = struct.unpack_from('<II', header, 0x1c0)
+    if offset + count * 56 > base.stat().st_size:
+        raise ValueError('invalid subcache table')
+    if not image_count or image_offset + image_count * IMAGE_INFO.size > base.stat().st_size:
+        raise ValueError('invalid image table')
     files = [base]
     with base.open('rb') as f:
         f.seek(offset)
@@ -57,10 +61,17 @@ def inventory(base):
                     raise ValueError('subcache UUID mismatch: ' + part.name)
             files.append(part)
     rows = sorted(row for path in files for row in mappings(path))
-    if rows[0][0] < start or rows[-1][1] > start + size:
+    if not rows or rows[0][0] < start or max(row[1] for row in rows) > start + size:
         raise ValueError('mapping outside declared region')
-    return dict(mapped_files=len(files), mappings=len(rows), start=hex(start),
-                size=hex(size), max_slide=hex(max_slide), end_exclusive=hex(rows[-1][1]),
+    architecture = header[:16].rstrip(b'\0 ').decode('ascii')
+    last_mapping_end = max(row[1] for row in rows)
+    return dict(architecture=architecture, mapped_files=image_count, cache_files=len(files),
+                mappings=len(rows), start=hex(start), size=hex(size), max_slide=hex(max_slide),
+                end_exclusive=hex(start + size), last_mapping_end_exclusive=hex(last_mapping_end),
+                max_end_exclusive=hex(last_mapping_end + max_slide),
+                shared_region_8796=hex(SHARED_REGION_8796),
+                size_plus_max_slide=hex(size + max_slide),
+                fits_shared_region_8796=size + max_slide <= SHARED_REGION_8796,
                 slide_versions=dict(Counter(v for _, _, v in rows if v is not None)))
 
 

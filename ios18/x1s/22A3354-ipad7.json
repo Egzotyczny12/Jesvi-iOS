@@ -1,0 +1,23 @@
+{
+  "identifier": "iPad7,11",
+  "version": "18.0",
+  "buildid": "22A3354",
+  "sha256sum": "dd55b67b0518a63f5722e7702f42c90b891ab47d60e0d2976e8a90c03237ad24",
+  "filesize": 7313728757,
+  "url": "https://updates.cdn-apple.com/2024FallFCS/fullrestores/062-77845/A97DA5B9-0E5C-45DC-8860-C54B44E928E3/iPad_10.2_18.0_22A3354_Restore.ipsw",
+  "device": "x1s",
+  "variant": "ipad7-wifi",
+  "board": "j171ap",
+  "manifest_sha256": "aa30c1f5fc5e7a909beec566156782bb8c31ba66d59cfaa5de15f1e37871087a",
+  "supported_product_types": [
+    "iPad7,11",
+    "iPad7,12"
+  ],
+  "components": {
+    "OS": "044-37310-002.dmg.aea",
+    "Cryptex1,SystemOS": "044-37501-002.dmg.aea",
+    "Cryptex1,AppOS": "044-37319-002.dmg",
+    "DeviceTree": "Firmware/all_flash/DeviceTree.j171ap.im4p",
+    "KernelCache": "kernelcache.release.ipad7c"
+  }
+}
