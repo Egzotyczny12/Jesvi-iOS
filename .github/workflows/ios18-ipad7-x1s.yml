@@ -77,7 +77,7 @@ jobs:
           "$binary" version | grep -F '3.1.763'
           command -v hdiutil >/dev/null
           command -v 7zz >/dev/null
-          sevenzip_version=$(7zz | sed -n '1p')
+          sevenzip_version=$(7zz 2>&1 | sed -n '1p')
           [[ -n "$sevenzip_version" ]] || { echo '::error::7zz did not report a version.'; exit 1; }
           echo "sevenzip_version=$sevenzip_version" >> "$GITHUB_OUTPUT"
           test -x xnu-deps/host/bin/unzbm
