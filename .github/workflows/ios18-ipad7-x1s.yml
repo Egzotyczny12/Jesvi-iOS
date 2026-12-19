@@ -2,8 +2,6 @@ name: iPadOS 18 iPad7 on x1s (isolated qualification)
 run-name: iPadOS 18 22A3354 iPad7,11 → x1s · kernel qualification
 
 on:
-  push:
-    branches: ['feat/ios18-x1s']
   workflow_dispatch:
 
 permissions:
@@ -77,8 +75,12 @@ jobs:
           "$binary" version | grep -F '3.1.763'
           command -v hdiutil >/dev/null
           command -v 7zz >/dev/null
-          sevenzip_version=$(7zz 2>&1 | sed -n '1p')
-          [[ -n "$sevenzip_version" ]] || { echo '::error::7zz did not report a version.'; exit 1; }
+          sevenzip_version=$(/opt/local/bin/port installed 7zip \
+            | sed -n 's/^[[:space:]]*7zip @\([^[:space:]]*\).*/\1/p' | tail -n 1)
+          [[ -n "$sevenzip_version" ]] || {
+            echo '::error::Could not determine the installed MacPorts 7zip version.'
+            exit 1
+          }
           echo "sevenzip_version=$sevenzip_version" >> "$GITHUB_OUTPUT"
           test -x xnu-deps/host/bin/unzbm
           echo "binary=$binary" >> "$GITHUB_OUTPUT"
